@@ -1,0 +1,161 @@
+# Neye Ihtiyac Var Git Ignore
+
+# Environment / Secrets
+.env
+.env.*
+!.env.example
+appsettings.Development.json
+appsettings.Local.json
+secrets.json
+
+# Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/dist/
+frontend/.turbo/
+frontend/.vercel/
+frontend/coverage/
+frontend/*.log
+
+# Backend
+backend/**/bin/
+backend/**/obj/
+backend/**/.vs/
+backend/**/TestResults/
+backend/**/coverage/
+backend/**/*.user
+backend/**/*.suo
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Local generated files
+*.tmp
+*.temp
+*.log
+veritabani-yapisi.sql
+backend/NeyeIhtiyacVar.Api/appsettings.json
+isletme-profil-duzenleme-kur.ps1
+neyeihtiyacvar.docx
+talep-durum-sistemi-kur.ps1
+deploy/ubuntu/neyeihtiyacvar-api.env
+frontend/.env.production
+!frontend/.env.production.example
+!backend/NeyeIhtiyacVar.Api/appsettings.Production.example.json
+!deploy/ubuntu/neyeihtiyacvar-api.env.example
+
+# --- Local development / assistant-generated backups ---
+_backup_*/
+_broken_*/
+_business-registration-core/
+backup-*/
+.build-check-*/
+.*-backup-*/
+.utf8-backup-*/
+.verification-flow-backup-*/
+.account-profile-backup-*/
+.auth-professional-backup-*/
+
+# Backup copies created beside source files
+*.bak-*
+*.bak
+*.backup
+
+# Local helper / diagnostic scripts and reports in repository root
+/*.ps1
+/*.txt
+/*.zip
+
+# Accidental command/output files in repository root
+/cd
+/cls
+/dotnet
+/powershell
+/findstr
+/Results.Ok(new
+/\{
+/05-degerlendir.png
+/neyeihtiyacvar-logo.png
+/ihtiyac-olustur-page.tsx
+
+# Accidental command files inside app folders
+/backend/NeyeIhtiyacVar.Api/cd
+/backend/NeyeIhtiyacVar.Api/cls
+/backend/NeyeIhtiyacVar.Api/dotnet
+/backend/NeyeIhtiyacVar.Api/powershell
+/frontend/cd
+/frontend/cls
+/frontend/dotnet
+/frontend/pnpm
+/frontend/powershell
+/frontend/Pasif
+/frontend/Pasifler
+/frontend/duzenlenebilir
+/frontend/sadece
+/frontend/sil
+
+# Runtime/local data
+/backend/NeyeIhtiyacVar.Api/App_Data/
+
+# Environment / secrets
+.env
+.env.*
+!.env.example
+!.env.example.*
+**/appsettings.Production.json
+**/appsettings.Local.json
+
+# Build outputs
+**/bin/
+**/obj/
+**/.next/
+**/node_modules/
+**/dist/
+**/coverage/
+frontend/.env.local
+backend/NeyeIhtiyacVar.Api/secrets.production.env
+backend/NeyeIhtiyacVar.Api/appsettings.Production.local.json
+*.production.env
+
+# Local test / audit / deployment artifacts
+/_quarantine_*/
+/frontend/playwright-report/
+/frontend/test-results/
+/deploy/_publish-check/
+/backend/NeyeIhtiyacVar.Api/c
+
+# Assistant/local source snapshots
+*.before-*
+*.safe-*
+
+# Local catalog maintenance files
+/catalog-*.csv
+/catalog-*.sql
+
+# Temporary compiled deployment package
+/deploy-catalog-fix/
+
+# Local backups and database exports
+/backups/
+*.dump
+*.sql.gz
+*.tar.gz
+*.mobile-backup
+*.backup-*
+*.bak-*
+*.yedek-*
+*.before-*
+*.safe-*
+
+# Temporary test configurations and archives
+/frontend/next.config.push-test.mjs
+/frontend/public/Hero.zip
+
+# Local catalog exports and import scripts
+/eski-kategoriler.csv
+/yerel_son_kategori_20_80_1158.sql
+/yerel_kategori_yukle.sh
