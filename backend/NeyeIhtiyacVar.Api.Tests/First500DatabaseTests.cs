@@ -1,5 +1,5 @@
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Configuration;
+using NeyeIhtiyacVar.Api.Domain;
 using NeyeIhtiyacVar.Api.Endpoints;
 using NeyeIhtiyacVar.Api.Infrastructure;
 
@@ -10,12 +10,8 @@ public sealed class First500DatabaseTests
     [Fact]
     public async Task User_row_lock_should_work_against_local_postgresql()
     {
-        var configuration = new ConfigurationBuilder()
-            .AddUserSecrets<AppDbContext>()
-            .Build();
-
         var connectionString =
-            configuration.GetConnectionString("DefaultConnection");
+            Environment.GetEnvironmentVariable("NEYE_HTTP_TEST_CONNECTION");
 
         Assert.False(string.IsNullOrWhiteSpace(connectionString));
 
@@ -23,7 +19,8 @@ public sealed class First500DatabaseTests
 
         Assert.Equal("127.0.0.1", builder.Host);
         Assert.Equal(5433, builder.Port);
-        Assert.Equal("neyeihtiyacvar", builder.Database);
+        Assert.Equal("neyeihtiyacvar_http_test", builder.Database);
+        HttpTestDatabaseGuard.Validate(connectionString!);
 
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(connectionString)
@@ -53,12 +50,8 @@ public sealed class First500DatabaseTests
     [Fact]
     public async Task Promotion_lock_should_work_against_local_postgresql()
     {
-        var configuration = new ConfigurationBuilder()
-            .AddUserSecrets<AppDbContext>()
-            .Build();
-
         var connectionString =
-            configuration.GetConnectionString("DefaultConnection");
+            Environment.GetEnvironmentVariable("NEYE_HTTP_TEST_CONNECTION");
 
         Assert.False(string.IsNullOrWhiteSpace(connectionString));
 
@@ -66,7 +59,8 @@ public sealed class First500DatabaseTests
 
         Assert.Equal("127.0.0.1", builder.Host);
         Assert.Equal(5433, builder.Port);
-        Assert.Equal("neyeihtiyacvar", builder.Database);
+        Assert.Equal("neyeihtiyacvar_http_test", builder.Database);
+        HttpTestDatabaseGuard.Validate(connectionString!);
 
         var options = new DbContextOptionsBuilder<AppDbContext>()
             .UseNpgsql(connectionString)
@@ -79,11 +73,51 @@ public sealed class First500DatabaseTests
 
         try
         {
+            var prefix = "T" + Guid.NewGuid().ToString("N")[..16].ToUpperInvariant();
+
+            var organization = new PromotionOrganization
+            {
+                Name = prefix,
+                Type = "kurum",
+                IsActive = true
+            };
+
+            var campaign = new PromotionCampaign
+            {
+                OrganizationId = organization.Id,
+                Name = prefix,
+                CodePrefix = prefix,
+                PlanCode = "kobi",
+                DiscountType = "percentage",
+                DiscountValue = 100m,
+                Quantity = 1,
+                IsActive = true
+            };
+
+            var testCode = new PromotionCode
+            {
+                CampaignId = campaign.Id,
+                Code = prefix + "-TEST",
+                PlanCode = "kobi",
+                DiscountType = "percentage",
+                DiscountValue = 100m,
+                MaxUses = 1,
+                UsedCount = 0,
+                IsActive = true
+            };
+
+            db.AddRange(organization, campaign, testCode);
+            await db.SaveChangesAsync();
+
+            db.ChangeTracker.Clear();
+
             var promotions = await First500PromotionQuery
-                .Available(db, "TEST2026", DateTime.UtcNow)
+                .Available(db, prefix, DateTime.UtcNow)
                 .ToListAsync();
 
             var promotion = Assert.Single(promotions);
+
+            Assert.Equal(testCode.Id, promotion.Id);
 
             Assert.Equal(0, promotion.UsedCount);
             Assert.Null(promotion.UsedAtUtc);
