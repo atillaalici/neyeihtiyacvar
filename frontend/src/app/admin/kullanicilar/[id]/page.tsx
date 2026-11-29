@@ -3,8 +3,6 @@
 import { useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 
-import { AdminNav } from "@/components/admin/AdminNav";
-import { SiteLayout } from "@/components/site/SiteLayout";
 import { Button } from "@/components/ui/button";
 import { adminFetch } from "@/lib/admin-api";
 import { apiBaseUrl } from "@/lib/api";
@@ -115,8 +113,7 @@ export default function AdminUserDetailPage() {
   }
 
   return (
-    <SiteLayout>
-      <AdminNav />
+    <>
       <section className="section-shell py-10 sm:py-14">
         {loading ? (
           <div className="h-72 animate-pulse rounded-2xl border border-border bg-card" />
@@ -207,7 +204,7 @@ export default function AdminUserDetailPage() {
           </div>
         )}
       </section>
-    </SiteLayout>
+    </>
   );
 }
 

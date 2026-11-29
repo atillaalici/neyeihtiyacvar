@@ -557,6 +557,7 @@ public static class AdminDirectoryEndpoints
 
             var membership = await dbContext.ProviderMemberships
                 .AsNoTracking()
+                .Include(x => x.Plan)
                 .Where(x => x.ProviderId == id &&
                             x.IsActive &&
                             x.StartsAtUtc <= now &&
@@ -567,13 +568,7 @@ public static class AdminDirectoryEndpoints
 
             var serviceLimit = membership?.ServiceLimitSnapshot ?? 0;
 
-            int? workLimit = serviceLimit switch
-            {
-                2 => 3,
-                5 => 5,
-                12 => null,
-                _ => 3
-            };
+            int? workLimit = NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipWorkLimitService.GetLimit(membership?.Plan?.Code, serviceLimit);
 
             return Results.Ok(new
             {
@@ -615,6 +610,7 @@ public static class AdminDirectoryEndpoints
 
             var membership = await dbContext.ProviderMemberships
                 .AsNoTracking()
+                .Include(x => x.Plan)
                 .Where(x => x.ProviderId == id &&
                             x.IsActive &&
                             x.StartsAtUtc <= now &&
@@ -630,13 +626,7 @@ public static class AdminDirectoryEndpoints
 
             var serviceLimit = membership.ServiceLimitSnapshot;
 
-            int? workLimit = serviceLimit switch
-            {
-                2 => 3,
-                5 => 5,
-                12 => null,
-                _ => 3
-            };
+            int? workLimit = NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipWorkLimitService.GetLimit(membership?.Plan?.Code, serviceLimit);
 
             var slots = request.Slots;
 

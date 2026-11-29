@@ -293,8 +293,8 @@ export const legalDocuments: LegalDocumentData[] = [
       {
         title: "Sürüm Bilgisi",
         paragraphs: [
-          "Sözleşme sürümü: 2026-10-01",
-          "Yürürlük tarihi: 1 Ekim 2026"
+          "Sözleşme sürümü: 2026-11-25",
+          "Yürürlük tarihi: 25 Kasım 2026"
         ]
       },
       {
@@ -338,16 +338,19 @@ export const legalDocuments: LegalDocumentData[] = [
       {
         title: "6. Promosyonlu ve 0 TL Üyelikler",
         paragraphs: [
-          "Bir promosyon veya kampanya sonucunda paket bedelinin tamamen indirilerek 0 TL olması halinde İşletme ödeme kuruluşuna yönlendirilmeden üyelik başvurusunu tamamlayabilir.",
+          "Bir promosyon veya kampanya sonucunda paket bedelinin tamamen indirilerek 0 TL olması halinde İşletme ödeme yapmadan üyelik başvurusunu tamamlayabilir.",
           "Bedelin 0 TL olması, paket kapsamında sunulan dijital hizmetin veya bu sözleşmenin uygulanmasını ortadan kaldırmaz. Parasal olarak tahsil edilmemiş bir tutar için nakdi iade hakkı doğmaz."
         ]
       },
       {
         title: "7. Paket Değişikliği",
         paragraphs: [
-          "Aktif üyelik süresi içerisinde İşletme tarafından doğrudan paket yükseltme, paket düşürme veya paketler arasında otomatik geçiş yapılamaz.",
-          "Paket değişikliği talep eden İşletme, Platform Yönetimi ile iletişime geçebilir. Talepler münferiden değerlendirilir; başvurunun yapılması değişikliğin kabul edildiği anlamına gelmez.",
-          "Uygun görülen istisnai değişikliklerin koşulları ve varsa ücretleri İşletmeye önceden bildirilir. İşletmenin açık onayı olmadan yeni ücret tahsil edilmez. Mevzuattan doğan iptal, fesih ve iade hakları saklıdır."
+          "İşletme, aktif üyelik süresi içerisinde mevcut paketini daha üst kapsamlı bir pakete yükseltebilir.",
+          "Paket yükseltme bedeli, mevcut üyeliğin kalan gün sayısı ve paketler arasındaki ücret farkı esas alınarak hesaplanır.",
+          "Promosyonlu üyeliklerde tahsil edilmemiş tutarlar ödenmiş bedel olarak mahsup edilmez.",
+          "Paket yükseltme bedeli işlem öncesinde İşletmeye gösterilir. Ödeme doğrulandıktan sonra yeni paket hakları aktif edilir.",
+          "Paket yükseltme işlemi mevcut üyeliğin bitiş tarihini değiştirmez.",
+          "Aktif üyelik süresince alt pakete geçiş yapılamaz. Mevzuattan doğan iptal, fesih ve iade hakları saklıdır."
         ]
       },
       {
@@ -361,9 +364,11 @@ export const legalDocuments: LegalDocumentData[] = [
       {
         title: "9. Faturalandırma ve Ödeme",
         paragraphs: [
-          "İşletme, ödeme veya üyelik işlemi için talep edilen fatura bilgilerinin doğru ve güncel olduğunu kabul eder. Düzenlenecek mali belgeler İşletmenin sisteme kaydettiği bilgilere göre oluşturulabilir.",
-          "Ücretli paketlerde ödeme, Platformda kullanıma sunulan yetkili ödeme kuruluşu veya ödeme kanalı üzerinden gerçekleştirilir. Kart bilgilerinin işlenmesi ödeme hizmeti sağlayıcısının güvenli altyapısı üzerinden yürütülebilir.",
-          "Ödeme işleminin başarısız olması veya ödeme sağlayıcısı tarafından onaylanmaması halinde ücretli üyelik işlemi tamamlanmış sayılmaz."
+          "İşletme, sisteme kaydettiği fatura bilgilerinin doğru ve güncel olmasından sorumludur.",
+          "Ücretli üyelik ve paket yükseltme ödemeleri, Platform tarafından bildirilen banka hesabına Havale/EFT yoluyla gerçekleştirilir.",
+          "İşletme, banka transferinin açıklama kısmına kayıt sırasında bildirdiği işletme adını yazmalıdır.",
+          "Ödeme, Platform Yönetimi tarafından banka hesap hareketleri üzerinden doğrulanır. Ödeme bildirimi tek başına ödeme onayı anlamına gelmez.",
+          "Yeni ücretli üyeliklerde ödeme doğrulaması ve işletme onayı sonrasında faturalandırma süreci başlatılır. Paket yükseltmelerinde tahsil edilen fark için ayrı fatura düzenlenir. Yasal fatura düzenleme süreleri saklıdır."
         ]
       },
       {
@@ -379,7 +384,7 @@ export const legalDocuments: LegalDocumentData[] = [
       {
         title: "11. Otomatik Yenileme",
         paragraphs: [
-          "Üyelik paketleri, aktivasyon tarihinden itibaren 12 ay geçerlidir. Üyelik bedeli tek seferde tahsil edilir.",
+          "Üyelik paketleri, aktivasyon tarihinden itibaren 12 ay geçerlidir. İlk üyelik bedeli tek seferde tahsil edilir. Paket yükseltme işlemi mevcut üyelik bitiş tarihini değiştirmez.",
           "Üyelik süresi sonunda otomatik yenileme yapılmaz ve kayıtlı ödeme yönteminden otomatik tahsilat gerçekleştirilmez.",
           "İşletme, üyelik süresi sona erdiğinde sunulan paketlerden dilediğini seçerek yeni bir üyelik satın alabilir."
         ]
@@ -427,8 +432,8 @@ export const legalDocuments: LegalDocumentData[] = [
       {
         title: "Sürüm Bilgisi",
         paragraphs: [
-          "Politika sürümü: 2026-10-01",
-          "Yürürlük tarihi: 1 Ekim 2026"
+          "Politika sürümü: 2026-11-25",
+          "Yürürlük tarihi: 25 Kasım 2026"
         ]
       },
       {
@@ -483,7 +488,7 @@ export const legalDocuments: LegalDocumentData[] = [
       {
         title: "8. İadenin Yapılma Yöntemi",
         paragraphs: [
-          "İade kararı verilmesi halinde, teknik ve hukuki olarak mümkün olduğu ölçüde ödeme yapılan kanal esas alınır. Ödeme kuruluşu veya bankanın işlem süreleri Neye İhtiyaç Var'ın doğrudan kontrolü dışında olabilir.",
+          "İade kararı verilmesi halinde, teknik ve hukuki olarak mümkün olduğu ölçüde ödeme yapılan kanal esas alınır. Bankaların işlem süreleri Neye İhtiyaç Var'ın doğrudan kontrolü dışında olabilir.",
           "İade işleminin durumu hakkında İşletmeye kayıtlı iletişim kanalları üzerinden bilgi verilebilir."
         ]
       },
@@ -491,7 +496,7 @@ export const legalDocuments: LegalDocumentData[] = [
         title: "9. Ödeme Hataları ve Mükerrer Tahsilat",
         paragraphs: [
           "Teknik hata veya ödeme sürecindeki bir sorun nedeniyle aynı üyelik işlemi için mükerrer tahsilat yapıldığının doğrulanması halinde fazla tahsil edilen tutar, teknik ve hukuki olarak mümkün olduğu ölçüde ödeme yapılan kanala iade edilir.",
-          "İşletmenin hesabından tutar düşmesine rağmen üyelik işleminin tamamlanmaması veya ödeme durumunun hatalı görünmesi halinde işlem kayıtları ödeme kuruluşu kayıtlarıyla birlikte incelenir ve doğrulanan sonuca göre gerekli düzeltme veya iade işlemi gerçekleştirilir."
+          "İşletmenin hesabından tutar düşmesine rağmen üyelik işleminin tamamlanmaması veya ödeme durumunun hatalı görünmesi halinde işlem kayıtları banka hesap hareketleriyle birlikte incelenir ve doğrulanan sonuca göre gerekli düzeltme veya iade işlemi gerçekleştirilir."
         ]
       },
       {

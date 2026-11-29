@@ -20,7 +20,7 @@ public static class MembershipSelectionEndpoints
 
         group.MapGet("/summary", async (
             ClaimsPrincipal principal,
-            AppDbContext dbContext) =>
+            AppDbContext dbContext, bool? includeExpired) =>
         {
             var userIdText = principal.FindFirstValue(ClaimTypes.NameIdentifier);
 
@@ -29,15 +29,22 @@ public static class MembershipSelectionEndpoints
                 return Results.Unauthorized();
             }
 
+            var now = DateTime.UtcNow;
+
             var membership = await dbContext.ProviderMemberships
                 .AsNoTracking()
                 .Include(x => x.Plan)
                 .Where(x =>
                     x.UserId == userId &&
                     x.IsActive &&
-                    (x.ExpiresAtUtc ?? x.StartsAtUtc.AddYears(1)) > DateTime.UtcNow)
+                    x.StartsAtUtc <= now)
                 .OrderByDescending(x => x.StartsAtUtc)
                 .FirstOrDefaultAsync();
+
+            membership = await NeyeIhtiyacVar.Api.Infrastructure.Membership
+                .MembershipPeriodResolver.ResolveAsync(
+                    dbContext, membership, now,
+                    includeExpired == true);
 
             if (membership is null || membership.Plan is null)
             {

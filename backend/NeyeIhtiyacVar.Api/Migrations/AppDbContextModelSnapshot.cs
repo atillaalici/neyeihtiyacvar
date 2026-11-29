@@ -165,9 +165,19 @@ namespace NeyeIhtiyacVar.Api.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("provider_application");
+
                     b.Property<string>("LastError")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
+
+                    b.Property<Guid?>("MembershipOrderId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("Message")
                         .IsRequired()
@@ -180,7 +190,7 @@ namespace NeyeIhtiyacVar.Api.Migrations
                     b.Property<DateTime?>("ProcessingStartedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
-                    b.Property<Guid>("ProviderApplicationId")
+                    b.Property<Guid?>("ProviderApplicationId")
                         .HasColumnType("uuid");
 
                     b.Property<Guid>("PushSubscriptionId")
@@ -211,7 +221,13 @@ namespace NeyeIhtiyacVar.Api.Migrations
 
                     b.HasIndex("Status", "NextAttemptAtUtc");
 
-                    b.ToTable("AdminApplicationPushOutbox");
+                    b.HasIndex("MembershipOrderId", "PushSubscriptionId", "EventType")
+                        .IsUnique();
+
+                    b.ToTable("AdminApplicationPushOutbox", t =>
+                        {
+                            t.HasCheckConstraint("CK_AdminApplicationPushOutbox_EventReference", "(\"EventType\" = 'provider_application'\n AND \"ProviderApplicationId\" IS NOT NULL\n AND \"MembershipOrderId\" IS NULL)\nOR\n(\"EventType\" = 'payment_reported'\n AND \"ProviderApplicationId\" IS NULL\n AND \"MembershipOrderId\" IS NOT NULL)");
+                        });
                 });
 
             modelBuilder.Entity("NeyeIhtiyacVar.Api.Domain.AdminAuditLog", b =>
@@ -449,6 +465,45 @@ namespace NeyeIhtiyacVar.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("Users");
+                });
+
+            modelBuilder.Entity("NeyeIhtiyacVar.Api.Domain.BankAccountSettings", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("AccountHolder")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<string>("BankName")
+                        .IsRequired()
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<string>("Iban")
+                        .IsRequired()
+                        .HasMaxLength(34)
+                        .HasColumnType("character varying(34)");
+
+                    b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("IsActive")
+                        .IsUnique()
+                        .HasFilter("\"IsActive\" = TRUE");
+
+                    b.ToTable("BankAccountSettings");
                 });
 
             modelBuilder.Entity("NeyeIhtiyacVar.Api.Domain.BillingInformation", b =>
@@ -863,6 +918,13 @@ namespace NeyeIhtiyacVar.Api.Migrations
                     b.Property<DateTime>("CreatedAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("EventType")
+                        .IsRequired()
+                        .ValueGeneratedOnAdd()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)")
+                        .HasDefaultValue("job_opportunity");
+
                     b.Property<string>("Heading")
                         .IsRequired()
                         .HasMaxLength(300)
@@ -872,12 +934,18 @@ namespace NeyeIhtiyacVar.Api.Migrations
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)");
 
+                    b.Property<DateTime?>("MembershipExpiresAtSnapshot")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("MembershipOrderId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("Message")
                         .IsRequired()
                         .HasMaxLength(4000)
                         .HasColumnType("character varying(4000)");
 
-                    b.Property<Guid>("NeedRequestId")
+                    b.Property<Guid?>("NeedRequestId")
                         .HasColumnType("uuid");
 
                     b.Property<DateTime>("NextAttemptAtUtc")
@@ -885,6 +953,12 @@ namespace NeyeIhtiyacVar.Api.Migrations
 
                     b.Property<DateTime?>("ProcessingStartedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("ProviderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("ProviderMembershipId")
+                        .HasColumnType("uuid");
 
                     b.Property<string>("RecipientName")
                         .IsRequired()
@@ -917,9 +991,154 @@ namespace NeyeIhtiyacVar.Api.Migrations
                     b.HasIndex("NeedRequestId", "RecipientUserId")
                         .IsUnique();
 
+                    b.HasIndex("ProviderId", "EventType")
+                        .IsUnique();
+
                     b.HasIndex("Status", "NextAttemptAtUtc");
 
-                    b.ToTable("EmailOutbox");
+                    b.HasIndex("MembershipOrderId", "RecipientUserId", "EventType")
+                        .IsUnique();
+
+                    b.HasIndex("ProviderMembershipId", "MembershipExpiresAtSnapshot", "EventType")
+                        .IsUnique();
+
+                    b.ToTable("EmailOutbox", t =>
+                        {
+                            t.HasCheckConstraint("CK_EmailOutbox_EventReference", "(\"EventType\" = 'job_opportunity' AND \"NeedRequestId\" IS NOT NULL AND \"MembershipOrderId\" IS NULL AND \"ProviderId\" IS NULL AND \"ProviderMembershipId\" IS NULL AND \"MembershipExpiresAtSnapshot\" IS NULL)\nOR\n(\"EventType\" = 'payment_reported' AND \"MembershipOrderId\" IS NOT NULL AND \"NeedRequestId\" IS NULL AND \"ProviderId\" IS NULL AND \"ProviderMembershipId\" IS NULL AND \"MembershipExpiresAtSnapshot\" IS NULL)\nOR\n(\"EventType\" = 'provider_welcome' AND \"ProviderId\" IS NOT NULL AND \"NeedRequestId\" IS NULL AND \"MembershipOrderId\" IS NULL AND \"ProviderMembershipId\" IS NULL AND \"MembershipExpiresAtSnapshot\" IS NULL)\nOR\n(\"EventType\" IN ('membership_reminder_15', 'membership_reminder_7', 'membership_reminder_1') AND \"ProviderMembershipId\" IS NOT NULL AND \"MembershipExpiresAtSnapshot\" IS NOT NULL AND \"NeedRequestId\" IS NULL AND \"MembershipOrderId\" IS NULL AND \"ProviderId\" IS NULL)");
+                        });
+                });
+
+            modelBuilder.Entity("NeyeIhtiyacVar.Api.Domain.Invoice", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("BillingSnapshotJson")
+                        .IsRequired()
+                        .HasColumnType("text");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Currency")
+                        .IsRequired()
+                        .HasMaxLength(3)
+                        .HasColumnType("character varying(3)");
+
+                    b.Property<string>("Ettn")
+                        .HasMaxLength(36)
+                        .HasColumnType("character varying(36)");
+
+                    b.Property<string>("ExternalInvoiceId")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)");
+
+                    b.Property<DateTime?>("InvoiceDate")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("InvoiceNumber")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("InvoiceProvider")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("InvoiceType")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)");
+
+                    b.Property<DateTime?>("IssuedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("IssuedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("MembershipOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("NetAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<string>("ServiceDescription")
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<string>("Status")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)");
+
+                    b.Property<decimal>("TotalAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("VatAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<decimal?>("VatRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("Ettn")
+                        .IsUnique();
+
+                    b.HasIndex("InvoiceNumber")
+                        .IsUnique();
+
+                    b.HasIndex("MembershipOrderId")
+                        .IsUnique();
+
+                    b.HasIndex("InvoiceProvider", "ExternalInvoiceId")
+                        .IsUnique();
+
+                    b.HasIndex("Status", "CreatedAtUtc");
+
+                    b.ToTable("Invoices");
+                });
+
+            modelBuilder.Entity("NeyeIhtiyacVar.Api.Domain.InvoiceSettings", b =>
+                {
+                    b.Property<int>("Id")
+                        .HasColumnType("integer");
+
+                    b.Property<string>("MembershipDescription")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<DateTime>("UpdatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("UpdatedByUserId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("UpgradeDescription")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<decimal?>("VatRate")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.HasKey("Id");
+
+                    b.ToTable("InvoiceSettings", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_InvoiceSettings_SingleRow", " \"Id\" = 1 ");
+
+                            t.HasCheckConstraint("CK_InvoiceSettings_VatRate", " \"VatRate\" IS NULL OR (\"VatRate\" >= 0 AND \"VatRate\" <= 100) ");
+                        });
                 });
 
             modelBuilder.Entity("NeyeIhtiyacVar.Api.Domain.LegalAcceptance", b =>
@@ -954,6 +1173,9 @@ namespace NeyeIhtiyacVar.Api.Migrations
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
 
+                    b.Property<Guid?>("MembershipOrderId")
+                        .HasColumnType("uuid");
+
                     b.Property<decimal>("OriginalPrice")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
@@ -981,9 +1203,80 @@ namespace NeyeIhtiyacVar.Api.Migrations
 
                     b.HasIndex("UserId");
 
+                    b.HasIndex("MembershipOrderId", "DocumentCode")
+                        .IsUnique();
+
                     b.HasIndex("UserId", "DocumentCode");
 
                     b.ToTable("LegalAcceptances");
+                });
+
+            modelBuilder.Entity("NeyeIhtiyacVar.Api.Domain.MagicLoginToken", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("AttemptCount")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("DestinationPath")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("character varying(250)");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("Purpose")
+                        .IsRequired()
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("RecipientEmail")
+                        .IsRequired()
+                        .HasMaxLength(254)
+                        .HasColumnType("character varying(254)");
+
+                    b.Property<bool>("RequiresPassword")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("RevokedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("SourceOutboxId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("SourceOutboxType")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
+                    b.Property<string>("TokenHash")
+                        .IsRequired()
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)");
+
+                    b.Property<DateTime?>("UsedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("ExpiresAtUtc");
+
+                    b.HasIndex("TokenHash")
+                        .IsUnique();
+
+                    b.HasIndex("SourceOutboxType", "SourceOutboxId");
+
+                    b.HasIndex("UserId", "Purpose", "CreatedAtUtc");
+
+                    b.ToTable("MagicLoginTokens");
                 });
 
             modelBuilder.Entity("NeyeIhtiyacVar.Api.Domain.MembershipOrder", b =>
@@ -991,6 +1284,24 @@ namespace NeyeIhtiyacVar.Api.Migrations
                     b.Property<Guid>("Id")
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid");
+
+                    b.Property<string>("BankAccountSnapshotJson")
+                        .HasColumnType("text");
+
+                    b.Property<string>("BillingSnapshotJson")
+                        .HasColumnType("text");
+
+                    b.Property<decimal?>("CampaignDiscountAmountSnapshot")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<decimal?>("CampaignDiscountPercentSnapshot")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<string>("CampaignNameSnapshot")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
 
                     b.Property<DateTime?>("CompletedAtUtc")
                         .HasColumnType("timestamp with time zone");
@@ -1007,12 +1318,29 @@ namespace NeyeIhtiyacVar.Api.Migrations
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
 
+                    b.Property<decimal?>("EffectiveAnnualPriceSnapshot")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
                     b.Property<DateTime?>("ExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FeaturesSnapshotJson")
+                        .HasColumnType("text");
 
                     b.Property<decimal>("FinalAmount")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
+
+                    b.Property<decimal?>("ListAnnualPriceSnapshot")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<DateTime?>("MembershipExpiresAtSnapshot")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("MembershipStartsAtSnapshot")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<string>("OrderType")
                         .IsRequired()
@@ -1035,6 +1363,19 @@ namespace NeyeIhtiyacVar.Api.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)");
 
+                    b.Property<DateTime?>("PaymentReportedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("PaymentReviewNote")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)");
+
+                    b.Property<DateTime?>("PaymentReviewedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<Guid?>("PaymentReviewedByUserId")
+                        .HasColumnType("uuid");
+
                     b.Property<string>("PaymentStatus")
                         .IsRequired()
                         .ValueGeneratedOnAdd()
@@ -1042,7 +1383,18 @@ namespace NeyeIhtiyacVar.Api.Migrations
                         .HasColumnType("character varying(30)")
                         .HasDefaultValue("not_started");
 
+                    b.Property<string>("PlanCodeSnapshot")
+                        .HasMaxLength(50)
+                        .HasColumnType("character varying(50)");
+
                     b.Property<Guid>("PlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<string>("PlanNameSnapshot")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)");
+
+                    b.Property<Guid?>("PreviousPlanId")
                         .HasColumnType("uuid");
 
                     b.Property<string>("PromotionCode")
@@ -1055,13 +1407,54 @@ namespace NeyeIhtiyacVar.Api.Migrations
                     b.Property<string>("RegistrationDraftJson")
                         .HasColumnType("text");
 
+                    b.Property<Guid?>("RenewalMembershipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int?>("ServiceLimitSnapshot")
+                        .HasColumnType("integer");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(30)
                         .HasColumnType("character varying(30)");
 
+                    b.Property<decimal?>("TargetAnnualPriceSnapshot")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
                     b.Property<DateTime>("UpdatedAtUtc")
                         .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime?>("UpgradeCalculatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<decimal?>("UpgradeCreditAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<decimal?>("UpgradeCurrentPayableAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<decimal?>("UpgradeFuturePayableAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<Guid?>("UpgradeFuturePeriodId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid?>("UpgradeFuturePreviousPlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal?>("UpgradeFuturePreviousPrice")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<Guid?>("UpgradeMembershipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<bool?>("UpgradeStartsNewPeriod")
+                        .HasColumnType("boolean");
 
                     b.Property<Guid>("UserId")
                         .HasColumnType("uuid");
@@ -1070,7 +1463,16 @@ namespace NeyeIhtiyacVar.Api.Migrations
 
                     b.HasIndex("PlanId");
 
+                    b.HasIndex("PromotionCode")
+                        .IsUnique()
+                        .HasDatabaseName("IX_MembershipOrders_OnePendingPerPromotion")
+                        .HasFilter("\"Status\" = 'pending' AND \"PromotionCode\" IS NOT NULL");
+
                     b.HasIndex("ProviderId");
+
+                    b.HasIndex("RenewalMembershipId");
+
+                    b.HasIndex("UpgradeMembershipId");
 
                     b.HasIndex("UserId")
                         .IsUnique()
@@ -1100,6 +1502,23 @@ namespace NeyeIhtiyacVar.Api.Migrations
                     b.Property<decimal>("AnnualPrice")
                         .HasPrecision(12, 2)
                         .HasColumnType("numeric(12,2)");
+
+                    b.Property<decimal>("CampaignDiscountPercent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)");
+
+                    b.Property<bool>("CampaignEnabled")
+                        .HasColumnType("boolean");
+
+                    b.Property<DateTime?>("CampaignEndsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("CampaignName")
+                        .HasMaxLength(150)
+                        .HasColumnType("character varying(150)");
+
+                    b.Property<DateTime?>("CampaignStartsAtUtc")
+                        .HasColumnType("timestamp with time zone");
 
                     b.Property<bool>("CatalogCampaignEnabled")
                         .HasColumnType("boolean");
@@ -1833,6 +2252,9 @@ namespace NeyeIhtiyacVar.Api.Migrations
                     b.Property<int?>("ExperienceYears")
                         .HasColumnType("integer");
 
+                    b.Property<DateTime?>("FirstPublishedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
                     b.Property<bool>("IsActive")
                         .HasColumnType("boolean");
 
@@ -2172,7 +2594,13 @@ namespace NeyeIhtiyacVar.Api.Migrations
                     b.Property<DateTime?>("ExpiresAtUtc")
                         .HasColumnType("timestamp with time zone");
 
+                    b.Property<string>("FeaturesSnapshotJson")
+                        .HasColumnType("text");
+
                     b.Property<bool>("IsActive")
+                        .HasColumnType("boolean");
+
+                    b.Property<bool>("IsAdminGranted")
                         .HasColumnType("boolean");
 
                     b.Property<Guid?>("PlanId")
@@ -2211,6 +2639,62 @@ namespace NeyeIhtiyacVar.Api.Migrations
                         .IsUnique();
 
                     b.ToTable("ProviderMemberships");
+                });
+
+            modelBuilder.Entity("NeyeIhtiyacVar.Api.Domain.ProviderMembershipPeriod", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("AnnualPriceSnapshot")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<DateTime?>("AppliedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("CreatedAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<DateTime>("ExpiresAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.Property<string>("FeaturesSnapshotJson")
+                        .HasColumnType("text");
+
+                    b.Property<Guid>("MembershipOrderId")
+                        .HasColumnType("uuid");
+
+                    b.Property<decimal>("PaidAmount")
+                        .HasPrecision(12, 2)
+                        .HasColumnType("numeric(12,2)");
+
+                    b.Property<Guid>("PlanId")
+                        .HasColumnType("uuid");
+
+                    b.Property<Guid>("ProviderMembershipId")
+                        .HasColumnType("uuid");
+
+                    b.Property<int>("ServiceLimitSnapshot")
+                        .HasColumnType("integer");
+
+                    b.Property<DateTime>("StartsAtUtc")
+                        .HasColumnType("timestamp with time zone");
+
+                    b.HasKey("Id");
+
+                    b.HasIndex("MembershipOrderId")
+                        .IsUnique();
+
+                    b.HasIndex("PlanId");
+
+                    b.HasIndex("AppliedAtUtc", "StartsAtUtc");
+
+                    b.HasIndex("ProviderMembershipId", "StartsAtUtc")
+                        .IsUnique();
+
+                    b.ToTable("ProviderMembershipPeriods");
                 });
 
             modelBuilder.Entity("NeyeIhtiyacVar.Api.Domain.ProviderOffer", b =>
@@ -2525,7 +3009,36 @@ namespace NeyeIhtiyacVar.Api.Migrations
                     b.Navigation("City");
                 });
 
+            modelBuilder.Entity("NeyeIhtiyacVar.Api.Domain.Invoice", b =>
+                {
+                    b.HasOne("NeyeIhtiyacVar.Api.Domain.MembershipOrder", "MembershipOrder")
+                        .WithMany()
+                        .HasForeignKey("MembershipOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("MembershipOrder");
+                });
+
             modelBuilder.Entity("NeyeIhtiyacVar.Api.Domain.LegalAcceptance", b =>
+                {
+                    b.HasOne("NeyeIhtiyacVar.Api.Domain.MembershipOrder", "MembershipOrder")
+                        .WithMany()
+                        .HasForeignKey("MembershipOrderId")
+                        .OnDelete(DeleteBehavior.Restrict);
+
+                    b.HasOne("NeyeIhtiyacVar.Api.Domain.AppUser", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("MembershipOrder");
+
+                    b.Navigation("User");
+                });
+
+            modelBuilder.Entity("NeyeIhtiyacVar.Api.Domain.MagicLoginToken", b =>
                 {
                     b.HasOne("NeyeIhtiyacVar.Api.Domain.AppUser", "User")
                         .WithMany()
@@ -2831,6 +3344,33 @@ namespace NeyeIhtiyacVar.Api.Migrations
                     b.Navigation("Provider");
 
                     b.Navigation("User");
+                });
+
+            modelBuilder.Entity("NeyeIhtiyacVar.Api.Domain.ProviderMembershipPeriod", b =>
+                {
+                    b.HasOne("NeyeIhtiyacVar.Api.Domain.MembershipOrder", "MembershipOrder")
+                        .WithMany()
+                        .HasForeignKey("MembershipOrderId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NeyeIhtiyacVar.Api.Domain.MembershipPlan", "Plan")
+                        .WithMany()
+                        .HasForeignKey("PlanId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.HasOne("NeyeIhtiyacVar.Api.Domain.ProviderMembership", "ProviderMembership")
+                        .WithMany()
+                        .HasForeignKey("ProviderMembershipId")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired();
+
+                    b.Navigation("MembershipOrder");
+
+                    b.Navigation("Plan");
+
+                    b.Navigation("ProviderMembership");
                 });
 
             modelBuilder.Entity("NeyeIhtiyacVar.Api.Domain.ProviderOffer", b =>

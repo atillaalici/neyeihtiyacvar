@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using NeyeIhtiyacVar.Api.Infrastructure;
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 
 namespace NeyeIhtiyacVar.Api.Endpoints;
 
@@ -16,14 +17,29 @@ public static class MembershipPlanEndpoints
                 .AsNoTracking()
                 .Where(x => x.IsActive)
                 .OrderBy(x => x.SortOrder)
-                .Select(x => new
+                .ToListAsync();
+
+            var now = DateTime.UtcNow;
+
+            var result = plans.Select(x =>
+            {
+                var pricing = MembershipPlanPricingService.Calculate(x, now);
+
+                return new
                 {
                     x.Id,
                     x.Code,
                     x.Name,
                     x.Description,
                     x.AnnualPrice,
-                    monthlyEquivalent = Math.Round(x.AnnualPrice / 12m, 2),
+                    pricing.EffectiveAnnualPrice,
+                    pricing.IsCampaignActive,
+                    pricing.CampaignName,
+                    campaignDiscountPercent = pricing.DiscountPercent,
+                    campaignDiscountAmount = pricing.DiscountAmount,
+                    x.CampaignStartsAtUtc,
+                    x.CampaignEndsAtUtc,
+                    monthlyEquivalent = Math.Round(pricing.EffectiveAnnualPrice / 12m, 2),
                     x.ServiceLimit,
                     x.IsRecommended,
                     features = new
@@ -37,10 +53,10 @@ public static class MembershipPlanEndpoints
                         x.CatalogCampaignEnabled,
                         x.PrioritySupportEnabled
                     }
-                })
-                .ToListAsync();
+                };
+            }).ToList();
 
-            return Results.Ok(plans);
+            return Results.Ok(result);
         });
 
         return app;

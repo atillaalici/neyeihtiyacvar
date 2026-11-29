@@ -11,12 +11,16 @@ type Props = {
   businessName: string;
 };
 
-const markerIcon = L.icon({
-  iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-  iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-  shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-  iconSize: [25, 41],
-  iconAnchor: [12, 41],
+const markerIcon = L.divIcon({
+  className: "niv-detail-business-marker",
+  html: `
+    <div style="position:absolute;left:4px;bottom:4px;width:36px;height:36px;background:transparent;border:0;box-shadow:none;">
+      <img src="/brand/neyeihtiyacvar-logo.png" alt="" style="width:100%;height:100%;object-fit:contain;border-radius:50%;transform:none;" />
+    </div>
+  `,
+  iconSize: [44, 54],
+  iconAnchor: [22, 50],
+  popupAnchor: [0, -48],
 });
 
 function MapViewport({

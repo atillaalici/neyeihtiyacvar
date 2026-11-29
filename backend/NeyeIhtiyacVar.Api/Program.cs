@@ -17,6 +17,8 @@ builder.Services.AddHttpClient();
 builder.Services.AddHttpClient<IEmailSender, ResendEmailSender>();
 builder.Services.AddHttpClient<IAdminWebPushSender, AdminWebPushSender>();
 builder.Services.AddHostedService<EmailOutboxWorker>();
+builder.Services.AddHostedService<NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipPeriodWorker>();
+builder.Services.AddHostedService<NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipReminderWorker>();
 builder.Services.AddHostedService<AdminApplicationEmailOutboxWorker>();
 builder.Services.AddHostedService<AdminApplicationPushOutboxWorker>();
 builder.Services.AddHttpClient<ISmsSender, VerimorSmsSender>();
@@ -27,6 +29,18 @@ builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode =
         StatusCodes.Status429TooManyRequests;
+
+    options.AddPolicy("magic-login", context =>
+        RateLimitPartition.GetFixedWindowLimiter(
+            partitionKey: context.Connection.RemoteIpAddress?.ToString()
+                ?? "unknown",
+            factory: _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = 10,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+                AutoReplenishment = true
+            }));
 
     options.AddPolicy("login", context =>
         RateLimitPartition.GetFixedWindowLimiter(
@@ -119,6 +133,7 @@ if (string.IsNullOrWhiteSpace(jwtOptions.Issuer) ||
 
 builder.Services.AddScoped<IPasswordHasher<AppUser>, PasswordHasher<AppUser>>();
 builder.Services.AddScoped<JwtTokenService>();
+builder.Services.AddScoped<MagicLinkService>();
 builder.Services.AddHttpClient<SmartSearchService>();
 
 builder.Services
@@ -156,12 +171,19 @@ builder.Services
                 var db = context.HttpContext.RequestServices
                     .GetRequiredService<AppDbContext>();
 
+                var isMagicPasswordless =
+                    context.Principal?.HasClaim(
+                        NeyeIhtiyacVar.Api.Infrastructure.Auth.JwtTokenService.MagicSessionClaim,
+                        "true") == true;
+
                 var isValidUser = await db.Users
                     .AsNoTracking()
                     .AnyAsync(x =>
                         x.Id == userId &&
                         x.IsActive &&
-                        x.DeletedAtUtc == null);
+                        x.DeletedAtUtc == null &&
+                        (!isMagicPasswordless ||
+                         (!x.IsAdmin && x.Role != UserRole.Admin)));
 
                 if (!isValidUser)
                 {
@@ -249,11 +271,15 @@ app.MapTaxonomyV3Endpoints();
 app.MapProviderApplicationEndpoints();
 app.MapBusinessRegistrationEndpoints();
 app.MapAuthEndpoints();
+app.MapMagicLinkEndpoints();
 app.MapProviderPanelEndpoints();
 app.MapAnalyticsEndpoints();
 app.MapMembershipPlanEndpoints();
 app.MapMembershipSelectionEndpoints();
+app.MapMembershipUpgradeEndpoints();
+app.MapMembershipRenewalEndpoints();
 app.MapMembershipOrderEndpoints();
+app.MapAccountingEndpoints();
 app.MapBillingInformationEndpoints();
 app.MapPromotionEndpoints();
 app.MapProviderImageEndpoints();
@@ -269,6 +295,7 @@ app.MapContactEndpoints();
 app.MapAdminAuditLogEndpoints();
 app.MapAdminModerationEndpoints();
 app.MapAdminDirectoryEndpoints();
+app.MapAdminBusinessCreationEndpoints();
 app.MapAdminNotificationCountEndpoints();
 app.MapAdminPushSubscriptionEndpoints();
 app.MapAdminRoleManagementEndpoints();

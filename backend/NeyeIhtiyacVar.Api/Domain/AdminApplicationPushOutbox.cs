@@ -4,7 +4,11 @@ public sealed class AdminApplicationPushOutbox
 {
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    public Guid ProviderApplicationId { get; set; }
+    public Guid? ProviderApplicationId { get; set; }
+
+    public Guid? MembershipOrderId { get; set; }
+
+    public string EventType { get; set; } = "provider_application";
 
     public Guid RecipientUserId { get; set; }
 

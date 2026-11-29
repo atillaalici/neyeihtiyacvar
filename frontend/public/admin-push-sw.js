@@ -1,3 +1,8 @@
+function resolveNotificationUrl(url) {
+  const allowedPaths = ["/admin/basvurular", "/admin/muhasebe"];
+  return allowedPaths.includes(url) ? url : "/admin/basvurular";
+}
+
 self.addEventListener("push", (event) => {
   let payload = {};
   try {
@@ -13,7 +18,7 @@ self.addEventListener("push", (event) => {
     self.registration.showNotification(title, {
       body,
       icon: "/favicon.ico",
-      data: { url: "/admin/basvurular" }
+      data: { url: resolveNotificationUrl(payload.url) }
     })
   );
 });
@@ -22,7 +27,10 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
 
   event.waitUntil((async () => {
-    const destination = new URL("/admin/basvurular", self.location.origin);
+    const destination = new URL(
+      resolveNotificationUrl(event.notification.data?.url),
+      self.location.origin
+    );
     const clientsList = await clients.matchAll({
       type: "window",
       includeUncontrolled: true

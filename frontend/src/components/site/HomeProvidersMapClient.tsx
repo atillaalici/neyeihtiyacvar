@@ -166,7 +166,7 @@ export default function HomeProvidersMapClient() {
             <div class="niv-marker-wrap">
               <div class="niv-marker-label">${safeName}</div>
               <div class="niv-marker-pin">
-                <span></span>
+                <img src="/brand/neyeihtiyacvar-logo.png" alt="" />
               </div>
             </div>
           `,
@@ -263,25 +263,23 @@ export default function HomeProvidersMapClient() {
 
         .niv-marker-pin {
           position: absolute;
-          left: 7px;
+          left: 4px;
           bottom: 4px;
-          width: 30px;
-          height: 30px;
-          border: 3px solid #ffffff;
-          border-radius: 50% 50% 50% 0;
-          background: #f97316;
-          box-shadow: 0 3px 10px rgba(0, 0, 0, 0.25);
-          transform: rotate(-45deg);
+          width: 36px;
+          height: 36px;
+          background: transparent;
+          border: 0;
+          box-shadow: none;
         }
 
-        .niv-marker-pin span {
+        .niv-marker-pin img {
           position: absolute;
-          left: 8px;
-          top: 8px;
-          width: 8px;
-          height: 8px;
-          border-radius: 9999px;
-          background: #ffffff;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          object-fit: contain;
+          border-radius: 50%;
+          transform: none;
         }
 
         .niv-marker-label {

@@ -24,6 +24,54 @@ type MembershipSummary = {
   expiresAtUtc: string;
 };
 
+type RenewalOptions = {
+  canRenew: boolean;
+  hasPendingOrder: boolean;
+  hasScheduledRenewal: boolean;
+  scheduledExpiresAtUtc?: string | null;
+  renewal: {
+    annualPrice: number;
+    effectiveAnnualPrice: number;
+    campaignName?: string | null;
+    campaignDiscountPercent: number;
+    startsAtUtc: string;
+    expiresAtUtc: string;
+    isEarlyRenewal: boolean;
+  };
+};
+
+
+
+type UpgradeOption = {
+  id: string;
+  code: string;
+  name: string;
+  annualPrice: number;
+  payableAmount: number;
+  currentPayableAmount?: number;
+  futurePayableAmount?: number;
+  hasFuturePeriod?: boolean;
+  creditAmount: number;
+  serviceLimit: number;
+  remainingDays: number;
+  startsNewPeriod: boolean;
+};
+
+type UpgradeOptions = {
+  canUpgrade: boolean;
+  hasPendingOrder?: boolean;
+  isFreeMembership?: boolean;
+  message?: string;
+  options: UpgradeOption[];
+};
+
+function formatPrice(value: number) {
+  return value.toLocaleString("tr-TR", {
+    style: "currency",
+    currency: "TRY",
+  });
+}
+
 type ProviderProfile = {
   slug: string;
   businessName: string;
@@ -52,6 +100,98 @@ export default function MembershipPanelPage() {
   const [membership, setMembership] = useState<MembershipSummary | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [upgrades, setUpgrades] = useState<UpgradeOptions | null>(null);
+  const [upgradeError, setUpgradeError] = useState("");
+  const [upgradeLoading, setUpgradeLoading] = useState(true);
+  const [renewal, setRenewal] = useState<RenewalOptions | null>(null);
+  const [renewalLoading, setRenewalLoading] = useState(true);
+  const [renewalError, setRenewalError] = useState("");
+
+  useEffect(() => {
+    if (!membership) return;
+
+    const controller = new AbortController();
+    setRenewalLoading(true);
+    setRenewalError("");
+    setRenewal(null);
+
+    async function loadRenewal() {
+      try {
+        const response = await fetch(
+          `${apiBaseUrl}/api/membership-renewals/options`,
+          {
+            headers: {
+              Authorization: `Bearer ${getAccessToken()}`,
+            },
+            cache: "no-store",
+            signal: controller.signal,
+          }
+        );
+
+        const data = await response.json();
+        if (!response.ok)
+          throw new Error(data.message || "Yenileme bilgileri alınamadı.");
+
+        if (!controller.signal.aborted)
+          setRenewal(data as RenewalOptions);
+      } catch (error) {
+        if (!controller.signal.aborted)
+          setRenewalError(error instanceof Error
+            ? error.message : "Yenileme bilgileri yüklenemedi.");
+      } finally {
+        if (!controller.signal.aborted)
+          setRenewalLoading(false);
+      }
+    }
+
+    void loadRenewal();
+    return () => controller.abort();
+  }, [membership]);
+
+
+  useEffect(() => {
+    if (!membership || remainingDays(membership.expiresAtUtc) === 0) return;
+
+    const controller = new AbortController();
+    const token = getAccessToken();
+
+    setUpgradeLoading(true);
+    setUpgradeError("");
+
+    async function loadUpgrades() {
+      try {
+        const response = await fetch(
+          `${apiBaseUrl}/api/membership-upgrades/options`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+            signal: controller.signal,
+          }
+        );
+
+        const data = await response.json();
+
+        if (controller.signal.aborted) return;
+
+        if (!response.ok) {
+          setUpgradeError(data.message || "Paket seçenekleri alınamadı.");
+          return;
+        }
+
+        setUpgrades(data as UpgradeOptions);
+      } catch {
+        if (!controller.signal.aborted)
+          setUpgradeError("Paket seçenekleri yüklenemedi.");
+      } finally {
+        if (!controller.signal.aborted)
+          setUpgradeLoading(false);
+      }
+    }
+
+    void loadUpgrades();
+    return () => controller.abort();
+  }, [membership]);
+
 
   useEffect(() => {
     let active = true;
@@ -78,7 +218,7 @@ export default function MembershipPanelPage() {
             headers,
             cache: "no-store",
           }),
-          fetch(`${apiBaseUrl}/api/membership-selection/summary`, {
+          fetch(`${apiBaseUrl}/api/membership-selection/summary?includeExpired=true`, {
             headers,
             cache: "no-store",
           }),
@@ -120,6 +260,16 @@ export default function MembershipPanelPage() {
 
   const days = membership ? remainingDays(membership.expiresAtUtc) : null;
   const activeMembership = days !== null && days > 0;
+
+  const displayExpiresAt =
+    renewal?.hasScheduledRenewal && renewal.scheduledExpiresAtUtc
+      ? renewal.scheduledExpiresAtUtc
+      : membership?.expiresAtUtc;
+
+  const displayDays = displayExpiresAt
+    ? remainingDays(displayExpiresAt)
+    : null;
+
 
   return (
     <SiteLayout hideFooter>
@@ -171,7 +321,7 @@ export default function MembershipPanelPage() {
                         <span className={`rounded-full px-4 py-2 text-sm font-semibold ${
                           activeMembership
                             ? "bg-green-100 text-green-700"
-                            : "bg-amber-100 text-amber-800"
+                            : "bg-red-100 text-red-700"
                         }`}>
                           {activeMembership ? "Aktif Üyelik" : "Süresi Dolmuş"}
                         </span>
@@ -179,16 +329,30 @@ export default function MembershipPanelPage() {
 
                       <div className="mt-7 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
                         <Info label="Başlangıç Tarihi" value={formatDate(membership.startsAtUtc)} />
-                        <Info label="Bitiş Tarihi" value={formatDate(membership.expiresAtUtc)} />
+                        <Info label="Bitiş Tarihi" value={formatDate(displayExpiresAt ?? membership.expiresAtUtc)} />
                         <Info
                           label="Kalan Süre"
-                          value={days === null ? "—" : days === 0 ? "Süre doldu" : `${days} gün`}
+                          value={displayDays === null ? "—" : displayDays === 0 ? "Süre doldu" : `${displayDays} gün`}
                         />
                       </div>
                     </section>
 
+                    {!activeMembership && (
+                      <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-5 text-red-700">
+                        <h3 className="font-bold">Üyelik Süreniz Sona Ermiştir</h3>
+                        <p className="mt-2 text-sm">
+                          Üyeliğinizi yenileyene kadar işletmeniz yayında olmayacak ve yeni ihtiyaç talepleri alamayacaktır. Mevcut işletme bilgileriniz korunmaktadır.
+                        </p>
+                      </div>
+                    )}
+
                     <section className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
                       <h2 className="text-xl font-bold">Paket Haklarım</h2>
+                      {!activeMembership && (
+                        <p className="mt-2 text-sm font-semibold text-red-600">
+                          Paket haklarınız askıdadır.
+                        </p>
+                      )}
                       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 rounded-xl bg-muted/30 p-5">
                         <div>
                           <p className="text-sm text-muted-foreground">
@@ -217,24 +381,166 @@ export default function MembershipPanelPage() {
                   </section>
                 ) : null}
 
-                <section className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
-                  <div className="flex items-start gap-3">
-                    <MessageSquareText className="mt-1 size-6 text-primary" />
-                    <div>
-                      <h2 className="text-xl font-bold">Paket Değişikliği</h2>
-                      <p className="mt-2 text-sm leading-6 text-muted-foreground">
-                        Paket değişikliği talepleriniz ekibimiz tarafından değerlendirilir.
-                        Otomatik paket değişikliği yapılmaz.
-                      </p>
-                      <Link
-                        href="/iletisim"
-                        className="mt-5 inline-flex rounded-xl bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground"
-                      >
-                        Paket Değişikliği İçin İletişime Geçin
-                      </Link>
+                {membership && (
+                  <section className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
+                    <div className="flex items-center gap-3">
+                      <CalendarDays className="size-6 text-primary" />
+                      <h2 className="text-xl font-bold">Üyelik Yenileme</h2>
                     </div>
-                  </div>
-                </section>
+
+                    {renewalLoading ? (
+                      <p className="mt-4 text-sm">Yenileme bilgileri hesaplanıyor...</p>
+                    ) : renewalError ? (
+                      <p role="alert" className="mt-4 text-sm text-red-600">
+                        {renewalError}
+                      </p>
+                    ) : renewal?.hasScheduledRenewal ? (
+                      <div className="mt-4 rounded-xl bg-green-50 p-5 text-green-800">
+                        <p className="font-bold">Üyeliğiniz yenilenmiştir.</p>
+                        <p className="mt-2 text-sm">
+                          Yeni döneminiz mevcut üyeliğiniz sona erdiğinde başlayacaktır.
+                        </p>
+                        {renewal.scheduledExpiresAtUtc && (
+                          <p className="mt-2 text-sm font-semibold">
+                            Yeni bitiş tarihi: {formatDate(renewal.scheduledExpiresAtUtc)}
+                          </p>
+                        )}
+                      </div>
+                    ) : renewal?.hasPendingOrder ? (
+                      <div className="mt-4 rounded-xl bg-amber-50 p-5 text-amber-800">
+                        <p className="font-semibold">Bekleyen bir ödeme siparişiniz bulunmaktadır.</p>
+                        <Link href="/uyelik/odeme?mode=renewal"
+                          className="mt-3 inline-block font-bold underline">
+                          Mevcut Ödeme Siparişimi Gör
+                        </Link>
+                      </div>
+                    ) : renewal?.canRenew ? (
+                      <>
+                        <p className="mt-3 text-sm text-muted-foreground">
+                          Mevcut işletme bilgilerinizi koruyarak üyeliğinizi bir yıl daha yenileyebilirsiniz.
+                        </p>
+
+                        <div className="mt-5 grid gap-4 sm:grid-cols-2">
+                          <Info label="Yeni Dönem Başlangıcı"
+                            value={renewal.renewal.isEarlyRenewal
+                              ? formatDate(renewal.renewal.startsAtUtc)
+                              : "Ödeme onay tarihi"} />
+                          <Info label="Yeni Dönem Bitişi"
+                            value={renewal.renewal.isEarlyRenewal
+                              ? formatDate(renewal.renewal.expiresAtUtc)
+                              : "Ödeme onayından 1 yıl sonra"} />
+                        </div>
+
+                        <div className="mt-5 flex flex-wrap items-center justify-between gap-4 rounded-xl border border-border p-5">
+                          <div>
+                            <p className="text-sm text-muted-foreground">
+                              Yıllık Yenileme Ücreti (KDV dahil)
+                            </p>
+                            {renewal.renewal.annualPrice > renewal.renewal.effectiveAnnualPrice && (
+                              <p className="mt-2 text-sm text-muted-foreground line-through">
+                                {formatPrice(renewal.renewal.annualPrice)}
+                              </p>
+                            )}
+                            <p className="mt-1 text-2xl font-bold text-primary">
+                              {formatPrice(renewal.renewal.effectiveAnnualPrice)}
+                            </p>
+                            {renewal.renewal.campaignName && renewal.renewal.campaignDiscountPercent > 0 && (
+                              <p className="mt-2 text-sm font-semibold text-green-700">
+                                {renewal.renewal.campaignName} (%{renewal.renewal.campaignDiscountPercent})
+                              </p>
+                            )}
+                          </div>
+
+                          <Link href="/uyelik/odeme?mode=renewal"
+                            className="rounded-xl bg-primary px-5 py-3 font-semibold text-primary-foreground transition hover:opacity-90">
+                            Üyeliğimi Yenile
+                          </Link>
+                        </div>
+                      </>
+                    ) : (
+                      <p className="mt-4 text-sm text-muted-foreground">
+                        Üyelik yenileme şu anda kullanılamıyor.
+                      </p>
+                    )}
+                  </section>
+                )}
+
+
+
+                {membership && activeMembership && (
+                  <section className="rounded-2xl border border-border bg-card p-6 shadow-sm sm:p-8">
+                    <div className="flex items-center gap-3">
+                      <MessageSquareText className="size-6 text-primary" />
+                      <h2 className="text-xl font-bold">Paket Değişikliği</h2>
+                    </div>
+
+                    <p className="mt-3 text-sm text-muted-foreground">
+                      İşletmenizin ihtiyaçlarına uygun üst pakete geçebilirsiniz.
+                      Yeni paketiniz ödeme onayından sonra etkinleşir.
+                    </p>
+
+                    {upgradeLoading ? (
+                      <p className="mt-5 text-sm">Paketler hesaplanıyor...</p>
+                    ) : upgradeError ? (
+                      <p role="alert" className="mt-5 text-sm text-red-600">
+                        {upgradeError}
+                      </p>
+                    ) : upgrades?.hasPendingOrder ? (
+                      <p className="mt-5 rounded-xl bg-amber-50 p-4 text-sm text-amber-800">
+                        Bekleyen bir ödeme siparişiniz bulunmaktadır.
+                      </p>
+                    ) : upgrades?.options.length ? (
+                      <div className="mt-6 grid gap-4 sm:grid-cols-2">
+                        {upgrades.options.map((option) => (
+                          <div key={option.id} className="rounded-xl border border-border p-5">
+                            <h3 className="text-xl font-bold">{option.name}</h3>
+                            <p className="mt-2 text-sm text-muted-foreground">
+                              {option.serviceLimit} hizmet hakkı
+                            </p>
+                            <p className="mt-4 text-sm text-muted-foreground">
+                              Ödenecek Tutar
+                            </p>
+                            <p className="mt-1 text-2xl font-bold text-primary">
+                              {formatPrice(option.payableAmount)}
+                            </p>
+                            {option.hasFuturePeriod && (
+                              <div className="mt-3 space-y-2 rounded-lg bg-muted/50 p-3 text-sm">
+                                <div className="flex justify-between gap-2">
+                                  <span>Mevcut dönem farkı</span>
+                                  <strong>{formatPrice(option.currentPayableAmount ?? 0)}</strong>
+                                </div>
+                                <div className="flex justify-between gap-2">
+                                  <span>Sonraki dönem farkı</span>
+                                  <strong>{formatPrice(option.futurePayableAmount ?? 0)}</strong>
+                                </div>
+                                <p className="text-xs text-muted-foreground">
+                                  Her iki üyelik döneminiz de yeni pakete yükseltilecektir.
+                                </p>
+                              </div>
+                            )}
+                            <p className="mt-3 text-sm text-muted-foreground">
+                              {option.startsNewPeriod
+                                ? "Ödeme onayından itibaren yeni bir yıllık üyelik."
+                                : `Mevcut üyelik bitiş tarihi korunur. Kalan süre: ${option.remainingDays} gün.`}
+                            </p>
+                            {upgrades.canUpgrade && (
+                              <Link
+                                href={`/uyelik/odeme?mode=upgrade&planId=${encodeURIComponent(option.id)}`}
+                                className="mt-5 flex w-full items-center justify-center rounded-xl bg-primary px-4 py-3 font-semibold text-primary-foreground transition hover:opacity-90"
+                              >
+                                Paketi Yükselt
+                              </Link>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="mt-5 text-sm text-muted-foreground">
+                        {upgrades?.message || "Yükseltilebilecek üst paket bulunmuyor."}
+                      </p>
+                    )}
+                  </section>
+                )}
               </>
             )}
           </div>

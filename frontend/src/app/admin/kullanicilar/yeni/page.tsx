@@ -3,8 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-import { AdminNav } from "@/components/admin/AdminNav";
-import { SiteLayout } from "@/components/site/SiteLayout";
 import { Button } from "@/components/ui/button";
 import { adminFetch } from "@/lib/admin-api";
 import { apiBaseUrl } from "@/lib/api";
@@ -54,8 +52,7 @@ export default function NewAdminUserPage() {
   }
 
   return (
-    <SiteLayout>
-      <AdminNav />
+    <>
       <section className="section-shell py-10 sm:py-14">
         <div className="mx-auto max-w-2xl">
           <h1 className="font-display text-3xl font-bold">
@@ -104,7 +101,7 @@ export default function NewAdminUserPage() {
           </form>
         </div>
       </section>
-    </SiteLayout>
+    </>
   );
 }
 

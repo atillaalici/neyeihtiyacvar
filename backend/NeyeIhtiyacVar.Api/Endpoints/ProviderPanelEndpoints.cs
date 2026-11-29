@@ -617,11 +617,15 @@ public static class ProviderPanelEndpoints
 
             var now = DateTime.UtcNow;
             var membership = await dbContext.ProviderMemberships.AsNoTracking()
+                .Include(x => x.Plan)
                 .Where(x => x.ProviderId == provider.Id && x.IsActive &&
-                            x.StartsAtUtc <= now &&
-                            (x.ExpiresAtUtc == null || x.ExpiresAtUtc > now))
+                            x.StartsAtUtc <= now)
                 .OrderByDescending(x => x.StartsAtUtc)
                 .FirstOrDefaultAsync();
+
+            membership = await NeyeIhtiyacVar.Api.Infrastructure.Membership
+                .MembershipPeriodResolver.ResolveAsync(
+                    dbContext, membership, now);
 
             var assignments = await dbContext.ProviderCategoryLibraryWorks
                 .AsNoTracking()
@@ -660,13 +664,7 @@ public static class ProviderPanelEndpoints
                 .ToArray();
 
             var serviceLimit = membership?.ServiceLimitSnapshot ?? 0;
-            int? workLimit = serviceLimit switch
-            {
-                2 => 3,
-                5 => 5,
-                12 => null,
-                _ => 3
-            };
+            int? workLimit = NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipWorkLimitService.GetLimit(membership?.Plan?.Code, serviceLimit);
 
             return Results.Ok(new
             {
@@ -703,11 +701,15 @@ public static class ProviderPanelEndpoints
 
             var now = DateTime.UtcNow;
             var membership = await dbContext.ProviderMemberships.AsNoTracking()
+                .Include(x => x.Plan)
                 .Where(x => x.ProviderId == provider.Id && x.IsActive &&
-                            x.StartsAtUtc <= now &&
-                            (x.ExpiresAtUtc == null || x.ExpiresAtUtc > now))
+                            x.StartsAtUtc <= now)
                 .OrderByDescending(x => x.StartsAtUtc)
                 .FirstOrDefaultAsync();
+
+            membership = await NeyeIhtiyacVar.Api.Infrastructure.Membership
+                .MembershipPeriodResolver.ResolveAsync(
+                    dbContext, membership, now);
 
             if (membership is null)
                 return Results.BadRequest(new
@@ -716,13 +718,7 @@ public static class ProviderPanelEndpoints
                 });
 
             var serviceLimit = membership.ServiceLimitSnapshot;
-            int? workLimit = serviceLimit switch
-            {
-                2 => 3,
-                5 => 5,
-                12 => null,
-                _ => 3
-            };
+            int? workLimit = NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipWorkLimitService.GetLimit(membership?.Plan?.Code, serviceLimit);
 
             var slots = request.Slots;
 

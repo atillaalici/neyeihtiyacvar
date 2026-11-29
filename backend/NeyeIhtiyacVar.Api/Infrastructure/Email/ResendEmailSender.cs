@@ -145,15 +145,15 @@ public sealed class ResendEmailSender : IEmailSender
             var payload = await response.Content.ReadAsStringAsync(cancellationToken);
             if (!response.IsSuccessStatusCode)
             {
-                _logger.LogError("Resend operasyonel e-posta başarısız. HTTP {Status}. Response: {Response}", (int)response.StatusCode, payload);
+                _logger.LogError("Resend operasyonel e-posta başarısız. HTTP {Status}.", (int)response.StatusCode);
                 return new EmailSendResult(false, ErrorMessage: $"Resend HTTP {(int)response.StatusCode}");
             }
             return new EmailSendResult(true);
         }
         catch (Exception ex) when (ex is HttpRequestException or TaskCanceledException)
         {
-            _logger.LogError(ex, "Resend operasyonel e-posta isteği başarısız.");
-            return new EmailSendResult(false, ErrorMessage: ex.Message);
+            _logger.LogError("Resend operasyonel e-posta isteği başarısız. Hata türü: {ErrorType}", ex.GetType().Name);
+            return new EmailSendResult(false, ErrorMessage: "Resend bağlantı veya zaman aşımı hatası.");
         }
     }
 

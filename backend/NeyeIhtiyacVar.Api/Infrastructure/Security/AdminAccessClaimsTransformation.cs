@@ -30,7 +30,12 @@ public sealed class AdminAccessClaimsTransformation(
             .Select(x => new { x.IsAdmin, x.Role })
             .FirstOrDefaultAsync();
 
-        var hasAdminAccess = user is not null &&
+        var isMagicPasswordless = principal.HasClaim(
+            NeyeIhtiyacVar.Api.Infrastructure.Auth.JwtTokenService.MagicSessionClaim,
+            "true");
+
+        var hasAdminAccess = !isMagicPasswordless &&
+            user is not null &&
             (user.IsAdmin || user.Role == UserRole.Admin);
 
         // JWT'den gelen eski Admin rolünü kaldır.

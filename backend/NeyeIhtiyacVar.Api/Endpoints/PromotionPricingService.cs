@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using NeyeIhtiyacVar.Api.Domain;
 using NeyeIhtiyacVar.Api.Infrastructure;
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 
 namespace NeyeIhtiyacVar.Api.Endpoints;
 
@@ -11,7 +12,9 @@ internal static class PromotionPricingService
             string codeValue,
             string planValue,
             AppDbContext dbContext,
-            bool tracking = false)
+            bool tracking = false,
+            decimal? originalAmount = null,
+            bool lockForReservation = false)
     {
         if (string.IsNullOrWhiteSpace(codeValue) ||
             string.IsNullOrWhiteSpace(planValue))
@@ -49,8 +52,9 @@ internal static class PromotionPricingService
             promoQuery = promoQuery.AsNoTracking();
         }
 
-        var promo = await promoQuery
-            .FirstOrDefaultAsync(x => x.Code == code);
+        var promo = lockForReservation
+            ? await PromotionReservationService.LockAsync(dbContext, code)
+            : await promoQuery.FirstOrDefaultAsync(x => x.Code == code);
 
         if (promo is null)
         {
@@ -58,6 +62,16 @@ internal static class PromotionPricingService
                 Results.NotFound(new
                 {
                     message = "Promosyon kodu bulunamadı."
+                }));
+        }
+
+        if (await PromotionReservationService.IsReservedAsync(
+                dbContext, promo.Code))
+        {
+            return PromotionValidationResult.Error(
+                Results.Conflict(new
+                {
+                    message = "Bu promosyon kodu bekleyen bir sipariste kullaniliyor."
                 }));
         }
 
@@ -148,8 +162,20 @@ internal static class PromotionPricingService
             }
         }
 
+        var pricing = MembershipPlanPricingService.Calculate(plan, now);
+        var baseAmount = originalAmount ?? pricing.EffectiveAnnualPrice;
+
+        if (baseAmount <= 0m)
+        {
+            return PromotionValidationResult.Error(
+                Results.BadRequest(new
+                {
+                    message = "Promosyon uygulanacak tutar geçersiz."
+                }));
+        }
+
         var calculation = Calculate(
-            plan.AnnualPrice,
+            baseAmount,
             promo.DiscountType,
             promo.DiscountValue);
 

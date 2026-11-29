@@ -16,8 +16,6 @@ import {
   Users,
 } from "lucide-react";
 
-import { AdminNav } from "@/components/admin/AdminNav";
-import { SiteLayout } from "@/components/site/SiteLayout";
 import { Button } from "@/components/ui/button";
 import { adminFetch } from "@/lib/admin-api";
 import { apiBaseUrl } from "@/lib/api";
@@ -448,21 +446,7 @@ export default function AdminPromotionsPage() {
   );
 
   return (
-    <SiteLayout>
-      <AdminNav />
-
-      <section className="border-b border-border bg-cream">
-        <div className="section-shell py-8 sm:py-10">
-          <p className="text-sm font-medium text-primary">Yönetim</p>
-          <h1 className="mt-2 font-display text-3xl font-bold">
-            Promosyon Yönetimi
-          </h1>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
-            Oda, kurum ve firmalara kampanya tanımla; toplu tek kullanımlık
-            kod üret; kimlerin katıldığını ve sağlanan indirimi takip et.
-          </p>
-        </div>
-      </section>
+    <>
 
       <section className="section-shell py-8 sm:py-10">
         {error ? (
@@ -995,6 +979,6 @@ export default function AdminPromotionsPage() {
           kayıt akışı adımında bağlanacaktır.
         </div>
       </section>
-    </SiteLayout>
+    </>
   );
 }

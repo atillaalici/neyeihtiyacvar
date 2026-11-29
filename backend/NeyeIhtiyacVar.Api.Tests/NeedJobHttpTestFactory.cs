@@ -33,6 +33,7 @@ public sealed class NeedJobHttpTestFactory : WebApplicationFactory<Program>
                         TestConnectionString,
                     ["EmailOutbox:Enabled"] = "false",
                     ["AdminApplicationEmailOutbox:Enabled"] = "false",
+                    ["AdminApplicationPushOutbox:Enabled"] = "false",
                     ["Jwt:Key"] =
                         "NeedJobHttpTests_Only_Local_Test_Key_2026",
                     ["Jwt:Issuer"] = "NeyeIhtiyacVar.Api",
@@ -83,6 +84,20 @@ public sealed class NeedJobHttpTestFactory : WebApplicationFactory<Program>
                 .ToList();
 
             foreach (var worker in adminWorkers)
+            {
+                services.Remove(worker);
+            }
+
+            // HTTP testlerinde gercek Push bildirimlerini engelle.
+            services.RemoveAll<AdminApplicationPushOutboxWorker>();
+
+            var pushWorkers = services
+                .Where(x =>
+                    x.ServiceType == typeof(IHostedService) &&
+                    x.ImplementationType == typeof(AdminApplicationPushOutboxWorker))
+                .ToList();
+
+            foreach (var worker in pushWorkers)
             {
                 services.Remove(worker);
             }

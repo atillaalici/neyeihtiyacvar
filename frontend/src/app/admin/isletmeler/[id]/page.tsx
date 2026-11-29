@@ -7,8 +7,6 @@ import { useParams, useRouter } from "next/navigation";
 import { AdminBusinessPhotoManager } from "@/components/admin/AdminBusinessPhotoManager";
 import { AdminProviderABCEditor } from "@/components/admin/AdminProviderABCEditor";
 import { AdminProviderOwnerEmail } from "@/components/admin/AdminProviderOwnerEmail";
-import { AdminNav } from "@/components/admin/AdminNav";
-import { SiteLayout } from "@/components/site/SiteLayout";
 import { Button } from "@/components/ui/button";
 import {
   Select,
@@ -335,19 +333,17 @@ export default function AdminProviderDetailPage() {
 
   if (loading) {
     return (
-      <SiteLayout>
-      <AdminNav />
+      <>
         <section className="section-shell py-12">
           <div className="h-80 animate-pulse rounded-2xl border border-border bg-card" />
         </section>
-      </SiteLayout>
+      </>
     );
   }
 
   if (!provider) {
     return (
-      <SiteLayout>
-      <AdminNav />
+      <>
         <section className="section-shell py-12">
           <div className="rounded-2xl border border-border bg-card p-8 text-center shadow-soft">
             <h1 className="font-display text-2xl font-bold">
@@ -362,15 +358,14 @@ export default function AdminProviderDetailPage() {
             </Link>
           </div>
         </section>
-      </SiteLayout>
+      </>
     );
   }
 
   const editable = true;
 
   return (
-    <SiteLayout>
-      <AdminNav />
+    <>
       <section className="border-b border-border bg-cream">
         <div className="section-shell py-10 sm:py-14">
           <Link
@@ -661,6 +656,6 @@ export default function AdminProviderDetailPage() {
           )}
         </form>
       </section>
-    </SiteLayout>
+    </>
   );
 }

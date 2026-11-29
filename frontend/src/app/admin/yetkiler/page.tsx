@@ -5,8 +5,6 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 
 import { AdminPushDeviceControl } from "@/components/admin/AdminPushDeviceControl";
-import { AdminNav } from "@/components/admin/AdminNav";
-import { SiteLayout } from "@/components/site/SiteLayout";
 
 import { apiBaseUrl } from "@/lib/api";
 import {
@@ -262,20 +260,10 @@ export default function AdminAccessPage() {
   }
 
   return (
-    <SiteLayout>
-      <AdminNav />
+    <>
       <div className="section-shell py-8 sm:py-10">
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <div className="text-sm font-semibold text-primary">Yönetim</div>
-          <h1 className="mt-1 font-display text-3xl font-bold">
-            Admin Yetkileri
-          </h1>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
-            Normal kullanıcılara ve işletme sahiplerine, ana hesap rollerini
-            değiştirmeden yönetici yetkisi ver.
-          </p>
-        </div>
+
 
         <Link
           href="/admin/kullanicilar"
@@ -455,6 +443,6 @@ export default function AdminAccessPage() {
         )}
       </div>
       </div>
-    </SiteLayout>
+    </>
   );
 }

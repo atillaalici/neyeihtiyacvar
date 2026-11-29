@@ -151,6 +151,7 @@ public static class AdminModerationEndpoints
             x.ModerationTerminated = false;
             x.IsActive = true;
             x.PublicationStatus = PublicationStatus.Published;
+            x.FirstPublishedAtUtc ??= x.PublishedAtUtc ?? DateTime.UtcNow;
             x.PublishedAtUtc = DateTime.UtcNow;
             x.PublishedBy =
                 user.FindFirstValue(ClaimTypes.Email)

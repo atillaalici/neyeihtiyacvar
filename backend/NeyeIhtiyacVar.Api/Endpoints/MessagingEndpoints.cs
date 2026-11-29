@@ -1,3 +1,4 @@
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using NeyeIhtiyacVar.Api.Domain;
@@ -63,6 +64,16 @@ public static class MessagingEndpoints
 
             if (conversation is null)
             {
+                if (!await dbContext.Providers
+                    .WithValidMembership(dbContext)
+                    .AnyAsync(x => x.Id == provider.Id))
+                {
+                    return Results.BadRequest(new
+                    {
+                        message = "Bu işletmenin üyelik süresi sona ermiştir."
+                    });
+                }
+
                 var now = DateTime.UtcNow;
 
                 conversation = new Conversation

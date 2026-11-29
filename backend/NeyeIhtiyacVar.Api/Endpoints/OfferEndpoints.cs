@@ -1,3 +1,4 @@
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using NeyeIhtiyacVar.Api.Domain;
@@ -42,6 +43,16 @@ public static class OfferEndpoints
                 return Results.BadRequest(new
                 {
                     message = "Yalnızca yayındaki işletmeler teklif verebilir."
+                });
+            }
+
+            if (!await dbContext.Providers
+                .WithValidMembership(dbContext)
+                .AnyAsync(x => x.Id == provider.Id))
+            {
+                return Results.BadRequest(new
+                {
+                    message = "Teklif verebilmek için üyeliğinizi yenilemelisiniz."
                 });
             }
 

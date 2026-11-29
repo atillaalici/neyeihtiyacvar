@@ -11,8 +11,6 @@ import {
   UserRound,
 } from "lucide-react";
 
-import { AdminNav } from "@/components/admin/AdminNav";
-import { SiteLayout } from "@/components/site/SiteLayout";
 import { adminFetch } from "@/lib/admin-api";
 import { apiBaseUrl } from "@/lib/api";
 
@@ -266,33 +264,13 @@ export default function AdminContactRequestsPage() {
   ).length;
 
   return (
-    <SiteLayout>
-      <AdminNav />
+    <>
 
-      <section className="border-b border-border bg-cream">
-        <div className="section-shell py-10 sm:py-14">
-          <p className="text-sm font-medium text-primary">
-            Yönetim
-          </p>
-
-          <div className="mt-2 flex flex-wrap items-center gap-3">
-            <h1 className="font-display text-3xl font-bold sm:text-4xl">
-              İletişim Talepleri
-            </h1>
-
-            {newCount > 0 && (
+      <div className="section-shell pt-3">{newCount > 0 && (
               <span className="rounded-full bg-orange-600 px-3 py-1 text-xs font-bold text-white">
                 {newCount} yeni
               </span>
-            )}
-          </div>
-
-          <p className="mt-3 max-w-2xl text-muted-foreground">
-            İletişim formundan gönderilen kullanıcı mesajlarını
-            görüntüleyin ve durumlarını yönetin.
-          </p>
-        </div>
-      </section>
+            )}</div>
 
       <section className="section-shell py-10 sm:py-14">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -566,6 +544,6 @@ export default function AdminContactRequestsPage() {
           </div>
         )}
       </section>
-    </SiteLayout>
+    </>
   );
 }

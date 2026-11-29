@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
   Archive,
+  Calculator,
   Building2,
   ClipboardList,
   History,
@@ -17,122 +18,63 @@ import {
 } from "lucide-react";
 
 const items = [
-  {
-    href: "/admin",
-    label: "Genel Bakış",
-    icon: LayoutDashboard,
-    exact: true,
-  },
-  {
-    href: "/admin/talepler",
-    label: "İhtiyaç Talepleri",
-    icon: ClipboardList,
-  },
+  { href: "/admin", label: "Genel Bakış", icon: LayoutDashboard, exact: true },
+  { href: "/admin/muhasebe", label: "Muhasebe", icon: Calculator },
+  { href: "/admin/basvurular", label: "İşletme Başvuruları", icon: Building2 },
+  { href: "/admin/isletmeler", label: "İşletmeler", icon: Store },
+  { href: "/admin/kullanicilar", label: "Kullanıcılar", icon: Users },
+  { href: "/admin/iletisim-talepleri", label: "İletişim Talepleri", icon: Mail },
   { href: "/admin/kategori-kutuphanesi", label: "Kategori Kütüphanesi", icon: ClipboardList },
-  {
-    href: "/admin/basvurular",
-    label: "İşletme Başvuruları",
-    icon: Building2,
-  },
-  {
-    href: "/admin/iletisim-talepleri",
-    label: "İletişim Talepleri",
-    icon: Mail,
-  },
-  {
-    href: "/admin/isletmeler",
-    label: "İşletmeler",
-    icon: Store,
-  },
-  {
-    href: "/admin/kullanicilar",
-    label: "Kullanıcılar",
-    icon: Users,
-  },
-  {
-    href: "/admin/pasifler",
-    label: "Pasifler",
-    icon: Archive,
-  },
-  {
-    href: "/admin/moderasyon",
-    label: "Moderasyon",
-    icon: ShieldAlert,
-  },
-  {
-    href: "/admin/promosyonlar",
-    label: "Promosyonlar",
-    icon: TicketPercent,
-  },
-  {
-    href: "/admin/islem-gecmisi",
-    label: "İşlem Geçmişi",
-    icon: History,
-  },
+  { href: "/admin/promosyonlar", label: "Promosyonlar", icon: TicketPercent },
+  { href: "/admin/yetkiler", label: "Admin Yetkileri", icon: ShieldAlert },
+  { href: "/admin/moderasyon", label: "Moderasyon", icon: ShieldAlert },
+  { href: "/admin/talepler", label: "İhtiyaç Talepleri", icon: ClipboardList },
+  { href: "/admin/istatistik", label: "İstatistikler", icon: LayoutDashboard },
+  { href: "/admin/pasifler", label: "Pasifler", icon: Archive },
+  { href: "/admin/islem-gecmisi", label: "İşlem Geçmişi", icon: History },
 ];
 
 export function AdminNav() {
   const pathname = usePathname();
 
+  const menuItems = items;
+
   return (
-    <div className="border-b border-border bg-background">
-      <div className="section-shell py-3">
-        <nav
-          aria-label="Yönetim menüsü"
-          className="flex flex-wrap gap-2"
-        >
-          {items.map((item) => {
-            const active = item.exact
-              ? pathname === item.href
-              : pathname === item.href ||
-                pathname.startsWith(`${item.href}/`);
+    <nav
+      aria-label="Yönetim menüsü"
+      className="flex flex-col gap-0.5 py-3"
+    >
+      {menuItems.map((item) => {
+        const active = item.href === "/admin"
+          ? pathname === item.href
+          : pathname === item.href ||
+            pathname.startsWith(`${item.href}/`);
 
-            const Icon = item.icon;
+        const Icon = item.icon;
 
-            return (
-              <Link
-                key={item.href}
-                href={item.href}
-                className={[
-                  "inline-flex h-10 items-center gap-2 rounded-lg border px-4 text-sm font-medium transition-colors",
-                  active
-                    ? "border-primary bg-primary text-primary-foreground"
-                    : "border-border bg-card text-foreground hover:border-primary/40 hover:bg-muted/50",
-                ].join(" ")}
-              >
-                <Icon className="size-4" aria-hidden="true" />
-                {item.label}
-                {item.href === "/admin/iletisim-talepleri" && (
-                  <AdminNotificationBadge type="contactRequests" />
-                )}
-                {item.href === "/admin/basvurular" && (
-                  <AdminNotificationBadge type="providerApplications" />
-                )}
-              </Link>
-            );
-          })}
-                <Link
-          href="/admin/yetkiler"
-          className={`inline-flex h-10 items-center justify-center whitespace-nowrap rounded-xl border px-4 text-sm font-semibold transition ${
-            pathname === "/admin/yetkiler"
-              ? "border-primary bg-primary text-primary-foreground"
-              : "border-border bg-background text-foreground hover:border-primary/30 hover:bg-primary/5 hover:text-primary"
-          }`}
-        >
-          Admin Yetkileri
-        </Link>
-              <Link
-          href="/admin/istatistik"
-          className={`inline-flex h-10 items-center justify-center whitespace-nowrap rounded-xl border px-4 text-sm font-semibold transition ${
-            pathname === "/admin/istatistik"
-              ? "border-primary bg-primary text-primary-foreground"
-              : "border-border bg-background text-foreground hover:border-primary/30 hover:bg-primary/5 hover:text-primary"
-          }`}
-        >
-          İstatistikler
-        </Link>
-      </nav>
-      </div>
-    </div>
+        return (
+          <Link
+            key={item.href}
+            href={item.href}
+            aria-current={active ? "page" : undefined}
+            className={[
+              "flex min-h-11 items-center gap-3 border-l-[3px] px-5 py-2.5 text-xl font-medium transition-colors",
+              active
+                ? "border-orange-400 bg-white/10 text-orange-400"
+                : "border-transparent text-slate-200 hover:bg-white/5 hover:text-white",
+            ].join(" ")}
+          >
+            <Icon className="size-[18px] shrink-0" aria-hidden="true" />
+            <span className="flex-1">{item.label}</span>
+            {item.href === "/admin/iletisim-talepleri" && (
+              <AdminNotificationBadge type="contactRequests" />
+            )}
+            {item.href === "/admin/basvurular" && (
+              <AdminNotificationBadge type="providerApplications" />
+            )}
+          </Link>
+        );
+      })}
+    </nav>
   );
 }

@@ -1,3 +1,4 @@
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 using Microsoft.EntityFrameworkCore;
 using NeyeIhtiyacVar.Api.Domain;
 using NeyeIhtiyacVar.Api.Infrastructure;
@@ -80,7 +81,7 @@ public static class BusinessShowcaseEndpoints
             var now = DateTime.UtcNow;
 
             var providers = await db.Providers
-                .AsNoTracking()
+                .AsNoTracking().WithValidMembership(db)
                 .Where(x =>
                     x.IsActive &&
                     !x.ModerationTerminated &&

@@ -3,12 +3,10 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
-import { AdminNav } from "@/components/admin/AdminNav";
 import ProviderProfileView, {
   type GalleryPhoto,
   type Provider,
 } from "@/components/provider/ProviderProfileView";
-import { SiteLayout } from "@/components/site/SiteLayout";
 import { Button } from "@/components/ui/button";
 import { adminFetch } from "@/lib/admin-api";
 import { apiBaseUrl } from "@/lib/api";
@@ -36,6 +34,7 @@ type ProviderApplication = {
   phoneVerified: boolean;
   membership?: MembershipInfo | null;
   promotion?: PromotionInfo | null;
+  payment?: PaymentInfo | null;
   status: "pending" | "approved" | "rejected";
   createdAtUtc: string;
   version: number;
@@ -49,6 +48,19 @@ type MembershipInfo = {
   annualPriceSnapshot: number;
   planCode: string | null;
   planName: string | null;
+};
+
+type PaymentInfo = {
+  orderType: string;
+  paymentProvider: string;
+  paymentStatus: string;
+  paymentReference: string | null;
+  originalAmount: number;
+  discountAmount: number;
+  finalAmount: number;
+  currency: string;
+  paidAtUtc: string | null;
+  paymentReviewedAtUtc: string | null;
 };
 
 type PromotionInfo = {
@@ -92,9 +104,14 @@ export default function AdminApplicationReviewPage() {
     setLoading(true);
     setError("");
 
+    const requestedStatus = new URLSearchParams(window.location.search).get("status");
+    const status = requestedStatus === "approved" || requestedStatus === "rejected"
+      ? requestedStatus
+      : "pending";
+
     try {
       const response = await adminFetch(
-        `${apiBaseUrl}/api/admin/provider-applications?status=pending`,
+        `${apiBaseUrl}/api/admin/provider-applications?status=${status}`,
         { cache: "no-store" },
       );
 
@@ -110,7 +127,7 @@ export default function AdminApplicationReviewPage() {
       if (!current) {
         setProvider(null);
         setGallery([]);
-        setError("Bekleyen işletme başvurusu bulunamadı.");
+        setError("İşletme başvurusu bulunamadı.");
         return;
       }
 
@@ -213,7 +230,7 @@ export default function AdminApplicationReviewPage() {
   }
 
   async function approveAndPublish() {
-    if (!application || busy) return;
+    if (!application || busy || application.status !== "pending") return;
 
     const confirmed = window.confirm(
       `${application.businessName} başvurusunu onaylayıp yayına almak istiyor musunuz?`,
@@ -308,19 +325,17 @@ export default function AdminApplicationReviewPage() {
 
   if (loading) {
     return (
-      <SiteLayout>
-        <AdminNav />
+      <>
         <main className="section-shell py-10">
           <div className="h-[620px] animate-pulse rounded-3xl bg-muted" />
         </main>
-      </SiteLayout>
+      </>
     );
   }
 
   if (!application) {
     return (
-      <SiteLayout>
-        <AdminNav />
+      <>
         <main className="section-shell py-10">
           <div className="rounded-2xl border bg-card p-8 text-center">
             <h1 className="text-2xl font-bold">Başvuru bulunamadı</h1>
@@ -330,14 +345,13 @@ export default function AdminApplicationReviewPage() {
             </Button>
           </div>
         </main>
-      </SiteLayout>
+      </>
     );
   }
 
   if (!provider) {
     return (
-      <SiteLayout>
-        <AdminNav />
+      <>
         <main className="section-shell py-10">
           <div className="rounded-2xl border bg-card p-8 text-center">
             <h1 className="text-2xl font-bold">
@@ -351,13 +365,12 @@ export default function AdminApplicationReviewPage() {
             </Button>
           </div>
         </main>
-      </SiteLayout>
+      </>
     );
   }
 
   return (
-    <SiteLayout>
-      <AdminNav />
+    <>
 
       <section className="border-b bg-white">
         <div className="mx-auto max-w-7xl px-4 py-5">
@@ -369,10 +382,12 @@ export default function AdminApplicationReviewPage() {
           </Link>
 
           <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
-            <strong>Admin önizlemesi:</strong>{" "}
-            Bu işletme henüz yayında değil. Aşağıda başvuru sahibinin hesap
-            bilgileri ve kullanıcının göreceği gerçek Dijital Vitrin
-            gösterilmektedir.
+            <strong>Başvuru durumu:</strong>{" "}
+            {application.status === "pending"
+              ? "Onay bekliyor. İşletmenin hesap bilgileri ve Dijital Vitrin önizlemesi gösterilmektedir."
+              : application.status === "approved"
+                ? "Onaylandı. Başvuru bilgileri salt okunur olarak gösterilmektedir."
+                : "Reddedildi. Başvuru bilgileri salt okunur olarak gösterilmektedir."}
           </div>
 
           <div className="mt-4 rounded-2xl border bg-white p-5 shadow-sm">
@@ -457,19 +472,34 @@ export default function AdminApplicationReviewPage() {
                   ["Promosyon Kullanımı", application.promotion ? "Evet" : "Hayır"],
                   ["Kampanya", application.promotion?.campaignName || "-"],
                   ["Promosyon Kodu", application.promotion?.promotionCode || "-"],
-                  ["Ödeme Durumu", application.promotion?.paymentStatus === "free_completed"
-                    ? "Ücretsiz tamamlandı"
-                    : application.promotion?.paymentStatus || "-"],
-                  ["Normal Fiyat", application.promotion
-                    ? application.promotion.originalPrice.toLocaleString("tr-TR", { style: "currency", currency: "TRY" })
-                    : application.membership
-                      ? application.membership.annualPriceSnapshot.toLocaleString("tr-TR", { style: "currency", currency: "TRY" })
+                  ["Ödeme Yöntemi", application.payment?.paymentProvider === "bank_transfer"
+                    ? "Havale / EFT"
+                    : application.payment?.paymentProvider || "-"],
+                  ["Ödeme Durumu", application.payment?.paymentStatus === "paid"
+                    ? "Ödeme onaylandı"
+                    : application.promotion?.paymentStatus === "free_completed"
+                      ? "Ücretsiz tamamlandı"
+                      : application.promotion?.paymentStatus || "-"],
+                  ["Normal Fiyat", application.payment
+                    ? application.payment.originalAmount.toLocaleString("tr-TR", { style: "currency", currency: application.payment.currency })
+                    : application.promotion
+                      ? application.promotion.originalPrice.toLocaleString("tr-TR", { style: "currency", currency: "TRY" })
+                      : application.membership
+                        ? application.membership.annualPriceSnapshot.toLocaleString("tr-TR", { style: "currency", currency: "TRY" })
+                        : "-"],
+                  ["İndirim", application.payment
+                    ? application.payment.discountAmount.toLocaleString("tr-TR", { style: "currency", currency: application.payment.currency })
+                    : application.promotion
+                      ? application.promotion.discountAmount.toLocaleString("tr-TR", { style: "currency", currency: "TRY" })
                       : "-"],
-                  ["İndirim", application.promotion
-                    ? application.promotion.discountAmount.toLocaleString("tr-TR", { style: "currency", currency: "TRY" })
-                    : "-"],
-                  ["Ödenen Tutar", application.promotion
-                    ? application.promotion.finalPrice.toLocaleString("tr-TR", { style: "currency", currency: "TRY" })
+                  ["Ödenen Tutar", application.payment
+                    ? application.payment.finalAmount.toLocaleString("tr-TR", { style: "currency", currency: application.payment.currency })
+                    : application.promotion
+                      ? application.promotion.finalPrice.toLocaleString("tr-TR", { style: "currency", currency: "TRY" })
+                      : "-"],
+                  ["Banka İşlem Referansı", application.payment?.paymentReference || "-"],
+                  ["Ödeme Onay Tarihi", application.payment?.paymentReviewedAtUtc
+                    ? new Date(application.payment.paymentReviewedAtUtc).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul" })
                     : "-"],
                   ["Promosyon Tarihi", application.promotion?.usedAtUtc
                     ? new Date(application.promotion.usedAtUtc).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul" })
@@ -515,6 +545,7 @@ export default function AdminApplicationReviewPage() {
             </div>
           )}
 
+          {application.status === "pending" && (
           <div className="flex flex-wrap items-center gap-3">
             <Button
               type="button"
@@ -537,8 +568,9 @@ export default function AdminApplicationReviewPage() {
               Başvuruyu Reddet
             </Button>
           </div>
+          )}
         </div>
       </section>
-    </SiteLayout>
+    </>
   );
 }

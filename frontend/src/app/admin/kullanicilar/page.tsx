@@ -4,8 +4,6 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { Search } from "lucide-react";
 
-import { AdminNav } from "@/components/admin/AdminNav";
-import { SiteLayout } from "@/components/site/SiteLayout";
 import { Button } from "@/components/ui/button";
 import { adminFetch } from "@/lib/admin-api";
 import { apiBaseUrl } from "@/lib/api";
@@ -200,23 +198,11 @@ async function updateStatus(user: AdminUser, isActive: boolean) {
   }
 
   return (
-    <SiteLayout>
-      <AdminNav />
+    <>
 
-      <section className="border-b border-border bg-cream">
-        <div className="section-shell py-10 sm:py-14">
-          <div className="flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
-            <div>
-              <p className="text-sm font-medium text-primary">Yönetim</p>
-              <h1 className="mt-2 font-display text-3xl font-bold sm:text-4xl">
-                Kullanıcılar
-              </h1>
-              <p className="mt-3 max-w-2xl text-muted-foreground">
-                Normal kullanıcı ve admin hesaplarını yönet. İşletme sahibi
-                hesapları İşletmeler bölümünden yönetilir. Pasife alınan
-                hesaplar Pasifler bölümüne taşınır.
-              </p>
-            </div>
+      <section className="border-b border-border bg-white">
+        <div className="section-shell py-3">
+          <div className="flex justify-end">
 
             <Link
               href="/admin/kullanicilar/yeni"
@@ -435,7 +421,7 @@ async function updateStatus(user: AdminUser, isActive: boolean) {
           </div>
         )}
       </section>
-    </SiteLayout>
+    </>
   );
 }
 

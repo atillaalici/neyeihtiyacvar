@@ -839,7 +839,13 @@ public static class AuthEndpoints
                      x.Purpose == VerificationPurpose.EmailAddressChange))
                 .ExecuteUpdateAsync(s => s.SetProperty(x => x.UsedAtUtc, now));
 
-            return Results.Ok(ToAuthResponse(user, tokenService.CreateToken(user)));
+            return Results.Ok(ToAuthResponse(
+                user,
+                tokenService.CreateToken(
+                    user,
+                    magicPasswordless: principal.HasClaim(
+                        JwtTokenService.MagicSessionClaim,
+                        "true"))));
         }).RequireAuthorization();
 
         group.MapPost("/reactivation/request", async (
@@ -2082,7 +2088,7 @@ public static class AuthEndpoints
             : cleaned[..maxLength];
     }
 
-    private static object ToAuthResponse(
+    internal static object ToAuthResponse(
         AppUser user,
         TokenResult token)
         => new

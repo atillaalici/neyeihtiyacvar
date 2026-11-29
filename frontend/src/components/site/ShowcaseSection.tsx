@@ -151,7 +151,7 @@ export function ShowcaseSection() {
           </div>
         ) : (
           <div className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-5 lg:gap-4">
-            {providers.map((business, index) => (
+            {providers.map((business) => (
               <article
                 key={business.id}
                 className="flex h-full flex-col overflow-hidden rounded-2xl border border-orange-100 bg-white shadow-sm transition duration-200 hover:-translate-y-0.5 hover:shadow-md"
@@ -166,9 +166,7 @@ export function ShowcaseSection() {
                   className="object-cover"
                 />
 
-                  <span className="absolute left-2 top-2 z-20 rounded-full bg-white/95 px-2 py-1 text-[10px] font-extrabold text-orange-700 shadow-sm">
-                    #{index + 1} Vitrin
-                  </span></div>
+              </div>
 
 
                 <div className="flex flex-1 flex-col p-3 sm:p-4">

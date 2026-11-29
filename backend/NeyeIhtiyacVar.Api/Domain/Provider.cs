@@ -66,6 +66,8 @@ public sealed class Provider
 
     public DateTime? PublishedAtUtc { get; set; }
 
+    public DateTime? FirstPublishedAtUtc { get; set; }
+
     public string? PublishedBy { get; set; }
     public bool IsActive { get; set; } = true;
 

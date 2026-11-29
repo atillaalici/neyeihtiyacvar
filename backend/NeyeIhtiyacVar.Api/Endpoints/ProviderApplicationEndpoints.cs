@@ -184,6 +184,28 @@ public static class ProviderApplicationEndpoints
                                 .FirstOrDefault()
                         })
                         .FirstOrDefault(),
+                    Payment = dbContext.MembershipOrders
+                        .Where(o =>
+                            o.Provider != null &&
+                            o.Provider.SourceApplicationId == x.Id &&
+                            o.OrderType == "initial" &&
+                            o.Status == "completed" &&
+                            o.PaymentStatus == "paid")
+                        .OrderByDescending(o => o.PaidAtUtc)
+                        .Select(o => new
+                        {
+                            o.OrderType,
+                            o.PaymentProvider,
+                            o.PaymentStatus,
+                            o.PaymentReference,
+                            o.OriginalAmount,
+                            o.DiscountAmount,
+                            o.FinalAmount,
+                            o.Currency,
+                            o.PaidAtUtc,
+                            o.PaymentReviewedAtUtc
+                        })
+                        .FirstOrDefault(),
                     Membership = dbContext.ProviderMemberships
                         .Where(m => m.Provider.SourceApplicationId == x.Id)
                         .Select(m => new
@@ -345,6 +367,55 @@ public static class ProviderApplicationEndpoints
             application.ReviewedAtUtc = DateTime.UtcNow;
             application.UpdatedAtUtc = DateTime.UtcNow;
             application.Version++;
+
+            if (provider is not null)
+            {
+                var paidOrders = await dbContext.MembershipOrders
+                    .Where(x => x.ProviderId == provider.Id &&
+                                x.OrderType == "initial" &&
+                                x.Status == "completed" &&
+                                x.PaymentStatus == "paid" &&
+                                x.FinalAmount > 0)
+                    .ToListAsync();
+
+                foreach (var order in paidOrders)
+                {
+                    if (string.IsNullOrWhiteSpace(order.BillingSnapshotJson))
+                        return Results.Conflict(new
+                        {
+                            message = "Fatura bilgileri eksik."
+                        });
+
+                    if (await dbContext.Invoices.AnyAsync(x =>
+                        x.MembershipOrderId == order.Id))
+                        continue;
+
+                    var invoice = new Invoice
+                    {
+                        MembershipOrderId = order.Id,
+                        Status = "pending",
+                        BillingSnapshotJson = order.BillingSnapshotJson,
+                        TotalAmount = order.FinalAmount,
+                        Currency = order.Currency,
+                        InvoiceProvider = "manual",
+                        CreatedAtUtc = DateTime.UtcNow,
+                        UpdatedAtUtc = DateTime.UtcNow
+                    };
+
+                    var invoiceSettings = await dbContext.InvoiceSettings
+                        .AsNoTracking()
+                        .FirstOrDefaultAsync(x => x.Id == 1)
+                        ?? new InvoiceSettings();
+
+                    invoice.ServiceDescription =
+                        invoiceSettings.MembershipDescription;
+
+                    InvoiceCalculationService.ApplyVat(
+                        invoice, invoiceSettings.VatRate);
+
+                    dbContext.Invoices.Add(invoice);
+                }
+            }
 
             await dbContext.SaveChangesAsync();
 
@@ -574,7 +645,8 @@ public static class ProviderApplicationEndpoints
         group.MapPost("/providers/{id:guid}/publish", async (
             Guid id,
             VersionRequest request,
-            AppDbContext dbContext) =>
+            AppDbContext dbContext,
+            IHostEnvironment environment) =>
         {
             var provider = await dbContext.Providers
                 .FirstOrDefaultAsync(x => x.Id == id);
@@ -648,7 +720,25 @@ public static class ProviderApplicationEndpoints
             provider.UpdatedAtUtc = publishedAtUtc;
             provider.Version++;
 
-            await dbContext.SaveChangesAsync();
+            if (provider.FirstPublishedAtUtc is null)
+            {
+                provider.FirstPublishedAtUtc = publishedAtUtc;
+
+                await MembershipEmailQueue.EnqueueWelcomeAsync(
+                    dbContext, provider, environment);
+            }
+
+            try
+            {
+                await dbContext.SaveChangesAsync();
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                return Results.Conflict(new
+                {
+                    message = "Profil başka bir işlemle değişti."
+                });
+            }
 
             var matchingNeeds = await dbContext.NeedRequests
                 .AsNoTracking()

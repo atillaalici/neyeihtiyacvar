@@ -4,7 +4,17 @@ public sealed class EmailOutbox
 {
     public Guid Id { get; set; } = Guid.NewGuid();
 
-    public Guid NeedRequestId { get; set; }
+    public string EventType { get; set; } = "job_opportunity";
+
+    public Guid? NeedRequestId { get; set; }
+
+    public Guid? MembershipOrderId { get; set; }
+
+    public Guid? ProviderId { get; set; }
+
+    public Guid? ProviderMembershipId { get; set; }
+
+    public DateTime? MembershipExpiresAtSnapshot { get; set; }
 
     public Guid RecipientUserId { get; set; }
 

@@ -6,6 +6,8 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using NeyeIhtiyacVar.Api.Infrastructure.Email;
+using NeyeIhtiyacVar.Api.Infrastructure.Auth;
+using Microsoft.Extensions.Hosting;
 
 namespace NeyeIhtiyacVar.Api.Tests;
 
@@ -38,6 +40,12 @@ public sealed class AdminApplicationEmailOutboxWorkerTests
         using var services = new ServiceCollection()
             .AddDbContext<AppDbContext>(o => o.UseNpgsql(connection))
             .AddSingleton<IEmailSender>(sender)
+            .AddSingleton<IHostEnvironment>(
+                new Microsoft.Extensions.Hosting.Internal.HostingEnvironment
+                {
+                    EnvironmentName = Environments.Development
+                })
+            .AddScoped<MagicLinkService>()
             .BuildServiceProvider();
 
         try
@@ -54,6 +62,7 @@ public sealed class AdminApplicationEmailOutboxWorkerTests
                     IsAdmin = true,
                     Role = UserRole.Admin,
                     IsActive = true,
+                    EmailVerifiedAtUtc = DateTime.UtcNow,
                     ReceiveApplicationEmailNotifications = scenario != "optout"
                 });
 
@@ -122,6 +131,11 @@ public sealed class AdminApplicationEmailOutboxWorkerTests
         finally
         {
             await using var cleanup = new AppDbContext(options);
+
+            await cleanup.MagicLoginTokens
+                .Where(x => x.UserId == userId &&
+                            x.SourceOutboxId == emailId)
+                .ExecuteDeleteAsync();
 
             await cleanup.AdminApplicationEmailOutbox
                 .Where(x => x.Id == emailId && x.RecipientUserId == userId)

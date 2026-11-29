@@ -8,6 +8,9 @@ public sealed class LegalAcceptance
 
     public AppUser User { get; set; } = null!;
 
+    public Guid? MembershipOrderId { get; set; }
+    public MembershipOrder? MembershipOrder { get; set; }
+
     public string DocumentCode { get; set; } = string.Empty;
 
     public string DocumentVersion { get; set; } = string.Empty;

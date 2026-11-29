@@ -16,13 +16,13 @@ export function LegalDocument({ document }: { document: LegalDocumentData }) {
           <span className="rounded-full border bg-white px-3 py-1.5">
             {document.slug === "ucretli-isletme-uyeligi" ||
             document.slug === "iptal-iade-politikasi"
-              ? "Sürüm 2026-10-01"
+              ? "Sürüm 2026-11-25"
               : "Sürüm 1.0"}
           </span>
           <span className="rounded-full border bg-white px-3 py-1.5">
             {document.slug === "ucretli-isletme-uyeligi" ||
             document.slug === "iptal-iade-politikasi"
-              ? "Son Güncelleme: 1 Ekim 2026"
+              ? "Son Güncelleme: 25 Kasım 2026"
               : "Son Güncelleme: 11 Eylül 2026"}
           </span>
         </div>

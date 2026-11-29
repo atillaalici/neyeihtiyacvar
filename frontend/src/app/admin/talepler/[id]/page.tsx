@@ -16,8 +16,6 @@ import {
   UserRound,
 } from "lucide-react";
 
-import { AdminNav } from "@/components/admin/AdminNav";
-import { SiteLayout } from "@/components/site/SiteLayout";
 import { Button } from "@/components/ui/button";
 import { adminFetch } from "@/lib/admin-api";
 import { apiBaseUrl } from "@/lib/api";
@@ -223,19 +221,17 @@ export default function AdminNeedDetailPage() {
 
   if (loading) {
     return (
-      <SiteLayout>
-      <AdminNav />
+      <>
         <section className="section-shell py-12">
           <div className="h-96 animate-pulse rounded-2xl border border-border bg-card" />
         </section>
-      </SiteLayout>
+      </>
     );
   }
 
   if (error || !need) {
     return (
-      <SiteLayout>
-      <AdminNav />
+      <>
         <section className="section-shell py-12">
           <div className="rounded-2xl border border-border bg-card p-8 text-center shadow-soft">
             <h1 className="font-display text-2xl font-bold">
@@ -253,13 +249,12 @@ export default function AdminNeedDetailPage() {
             </Link>
           </div>
         </section>
-      </SiteLayout>
+      </>
     );
   }
 
   return (
-    <SiteLayout>
-      <AdminNav />
+    <>
       <section className="border-b border-border bg-cream">
         <div className="section-shell py-10 sm:py-14">
           <Link
@@ -561,7 +556,7 @@ export default function AdminNeedDetailPage() {
           </aside>
         </div>
       </section>
-    </SiteLayout>
+    </>
   );
 }
 

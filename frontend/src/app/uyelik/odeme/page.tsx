@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 
 import { SiteLayout } from "@/components/site/SiteLayout";
+import { MembershipPlanCards } from "@/components/membership/MembershipPlanCards";
 import { apiBaseUrl } from "@/lib/api";
 import { getAccessToken, getStoredUser, updateStoredUser, type AuthUser } from "@/lib/auth";
 import {
@@ -21,6 +22,116 @@ import {
 } from "@/components/legal/legal-data";
 
 type PlanCode = "kobi" | "avantaj" | "profesyonel";
+
+type MembershipPlanPrice = {
+  id: string;
+  code: PlanCode;
+  name: string;
+  description: string;
+  annualPrice: number;
+  effectiveAnnualPrice: number;
+  isCampaignActive: boolean;
+  campaignName?: string | null;
+  campaignDiscountPercent: number;
+  campaignDiscountAmount: number;
+  serviceLimit: number;
+};
+
+
+type UpgradeOption = {
+  id: string;
+  code: string;
+  name: string;
+  annualPrice: number;
+  payableAmount: number;
+  currentPayableAmount?: number;
+  futurePayableAmount?: number;
+  hasFuturePeriod?: boolean;
+  serviceLimit: number;
+  remainingDays: number;
+  startsNewPeriod: boolean;
+};
+
+type UpgradeQuote = {
+  canUpgrade: boolean;
+  hasPendingOrder?: boolean;
+  membershipId: string;
+  currentPlan: {
+    id: string;
+    code: string;
+    name: string;
+    annualPrice: number;
+    serviceLimit: number;
+  };
+  startsAtUtc: string;
+  expiresAtUtc: string;
+  calculatedAtUtc: string;
+  options: UpgradeOption[];
+};
+
+
+type RenewalQuote = {
+  membershipId: string;
+  currentPlan: {
+    id: string;
+    code: string;
+    name: string;
+    serviceLimit: number;
+  };
+  startsAtUtc: string;
+  expiresAtUtc: string;
+  canRenew: boolean;
+  hasPendingOrder: boolean;
+  hasScheduledRenewal: boolean;
+  renewal: {
+    annualPrice: number;
+    effectiveAnnualPrice: number;
+    campaignName?: string | null;
+    campaignDiscountPercent: number;
+    serviceLimit: number;
+    startsAtUtc: string;
+    expiresAtUtc: string;
+    isEarlyRenewal: boolean;
+  };
+};
+
+type BankTransferOrder = {
+  orderId: string;
+  status: string;
+  paymentStatus: string;
+  finalAmount: number;
+  currency: string;
+  expiresAtUtc?: string;
+  bankAccount: {
+    bankName: string;
+    accountHolder: string;
+    iban: string;
+    description: string;
+  };
+};
+
+function normalizeTransferOrder(data: any): BankTransferOrder {
+  const bank = data.bankAccount;
+
+  if (!data.orderId || !bank ||
+      !Number.isFinite(data.finalAmount) ||
+      data.finalAmount <= 0) {
+    throw new Error("Ödeme bilgileri eksik.");
+  }
+
+  const bankAccount = {
+    bankName: bank.bankName ?? bank.BankName ?? "",
+    accountHolder: bank.accountHolder ?? bank.AccountHolder ?? "",
+    iban: bank.iban ?? bank.Iban ?? "",
+    description: bank.description ?? bank.Description ?? "",
+  };
+
+  if (Object.values(bankAccount).some(value => !value)) {
+    throw new Error("Banka bilgileri eksik.");
+  }
+
+  return { ...data, bankAccount };
+}
 
 function formatLocationName(value?: string | null) {
   if (!value) return "";
@@ -35,39 +146,6 @@ function formatLocationName(value?: string | null) {
     )
     .join(" ");
 }
-
-const plans: Record<
-  PlanCode,
-  {
-    name: string;
-    regularAnnualPrice: number;
-    annualPrice: number;
-    serviceLimit: number;
-    description: string;
-  }
-> = {
-  kobi: {
-    name: "1+1 Paket",
-    regularAnnualPrice: 2400,
-    annualPrice: 1200,
-    serviceLimit: 2,
-    description: "Esnaf, usta ve küçük işletmeler için ideal başlangıç paketi.",
-  },
-  avantaj: {
-    name: "1+4 Paket",
-    regularAnnualPrice: 5000,
-    annualPrice: 2400,
-    serviceLimit: 5,
-    description: "Daha fazla hizmet alanında görünmek isteyen işletmeler için.",
-  },
-  profesyonel: {
-    name: "12 Kategorili Paket",
-    regularAnnualPrice: 12000,
-    annualPrice: 5000,
-    serviceLimit: 12,
-    description: "Geniş hizmet ağı bulunan işletmeler ve ekipler için.",
-  },
-};
 
 type PromotionValidationResult = {
   valid: boolean;
@@ -91,6 +169,125 @@ type First500Availability = {
 function MembershipPaymentContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
+  const isUpgradeMode = searchParams.get("mode") === "upgrade";
+  const isRenewalMode = searchParams.get("mode") === "renewal";
+  const isExistingMembershipMode = isUpgradeMode || isRenewalMode;
+
+  const [renewalQuote, setRenewalQuote] = useState<RenewalQuote | null>(null);
+  const [renewalLoading, setRenewalLoading] = useState(isRenewalMode);
+  const [renewalError, setRenewalError] = useState("");
+
+  useEffect(() => {
+    if (!isRenewalMode) return;
+
+    const controller = new AbortController();
+
+    async function loadRenewalQuote() {
+      setRenewalLoading(true);
+      setRenewalError("");
+      setRenewalQuote(null);
+
+      try {
+        const token = getAccessToken();
+
+        if (!token) {
+          router.replace("/giris");
+          return;
+        }
+
+        const response = await fetch(
+          `${apiBaseUrl}/api/membership-renewals/options`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+            signal: controller.signal,
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok)
+          throw new Error(data.message || "Yenileme bilgileri alınamadı.");
+
+        if (!controller.signal.aborted)
+          setRenewalQuote(data as RenewalQuote);
+      } catch (error) {
+        if (!controller.signal.aborted)
+          setRenewalError(error instanceof Error
+            ? error.message : "Yenileme bilgileri alınamadı.");
+      } finally {
+        if (!controller.signal.aborted)
+          setRenewalLoading(false);
+      }
+    }
+
+    void loadRenewalQuote();
+    return () => controller.abort();
+  }, [isRenewalMode, router]);
+  const targetPlanId = searchParams.get("planId") ?? "";
+
+  const [upgradeQuote, setUpgradeQuote] =
+    useState<UpgradeQuote | null>(null);
+  const [upgradeLoading, setUpgradeLoading] = useState(isUpgradeMode);
+  const [upgradeError, setUpgradeError] = useState("");
+
+  const selectedUpgrade = upgradeQuote?.options.find(
+    option => option.id === targetPlanId
+  );
+
+  useEffect(() => {
+    if (!isUpgradeMode) return;
+
+    const controller = new AbortController();
+
+    async function loadUpgradeQuote() {
+      setUpgradeLoading(true);
+      setUpgradeError("");
+      setUpgradeQuote(null);
+
+      try {
+        const token = getAccessToken();
+
+        if (!token) {
+          router.replace("/giris");
+          return;
+        }
+
+        const response = await fetch(
+          `${apiBaseUrl}/api/membership-upgrades/options`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+            signal: controller.signal,
+          }
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data.message || "Paket bilgileri alınamadı.");
+        }
+
+        if (!controller.signal.aborted) {
+          setUpgradeQuote(data);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setUpgradeError(error instanceof Error
+            ? error.message : "Paket bilgileri alınamadı.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setUpgradeLoading(false);
+        }
+      }
+    }
+
+    void loadUpgradeQuote();
+    return () => controller.abort();
+  }, [isUpgradeMode, targetPlanId, router]);
+
+
   const [first500, setFirst500] = useState<First500Availability | null>(null);
   const [campaignChecking, setCampaignChecking] = useState(true);
   const [campaignError, setCampaignError] = useState("");
@@ -100,6 +297,56 @@ function MembershipPaymentContent() {
     useState<PromotionValidationResult | null>(null);
   const [promoError, setPromoError] = useState("");
   const [paymentMessage, setPaymentMessage] = useState("");
+  const [transferOrder, setTransferOrder] =
+    useState<BankTransferOrder | null>(null);
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [transferBusy, setTransferBusy] = useState(false);
+  const [transferLoading, setTransferLoading] = useState(true);
+  const [transferError, setTransferError] = useState("");
+  const [copyMessage, setCopyMessage] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    async function loadCurrentOrder() {
+      try {
+        const token = getAccessToken();
+        if (!token) return;
+
+        const response = await fetch(
+          `${apiBaseUrl}/api/membership-orders/current`,
+          {
+            headers: { Authorization: `Bearer ${token}` },
+            cache: "no-store",
+            signal: controller.signal,
+          },
+        );
+
+        if (!response.ok) {
+          throw new Error("Mevcut ödeme bilgileri alınamadı.");
+        }
+
+        const data = await response.json();
+
+        if (data.order && !controller.signal.aborted) {
+          setTransferOrder(normalizeTransferOrder(data.order));
+          setTransferOpen(true);
+        }
+      } catch (error) {
+        if (!controller.signal.aborted) {
+          setTransferError(error instanceof Error
+            ? error.message : "Ödeme bilgileri alınamadı.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setTransferLoading(false);
+        }
+      }
+    }
+
+    void loadCurrentOrder();
+    return () => controller.abort();
+  }, []);
   const [completingRegistration, setCompletingRegistration] =
     useState(false);
   const [billingOpen] = useState(true);
@@ -154,13 +401,79 @@ function MembershipPaymentContent() {
     return "kobi";
   }, [searchParams]);
 
-  const plan = plans[planCode];
-  const giftMode = planCode === "kobi" && first500?.available === true;
-  const campaignPending = planCode === "kobi" && campaignChecking;
-  const campaignUnavailable = planCode === "kobi" && !campaignChecking && !giftMode;
+  useEffect(() => {
+    setPromoCode("");
+    setPromoResult(null);
+    setPromoError("");
+    setLegalAccepted(false);
+    sessionStorage.removeItem("neyeihtiyacvar.appliedPromotion");
+  }, [isUpgradeMode, isRenewalMode, targetPlanId, planCode]);
+
+  const [livePlans, setLivePlans] = useState<MembershipPlanPrice[]>([]);
+  const [plansLoading, setPlansLoading] = useState(true);
+  const [plansError, setPlansError] = useState("");
+
+  useEffect(() => {
+    if (isExistingMembershipMode) return;
+
+    const controller = new AbortController();
+
+    async function loadPlans() {
+      setPlansLoading(true);
+      setPlansError("");
+      setLivePlans([]);
+
+      try {
+        const response = await fetch(
+          `${apiBaseUrl}/api/membership-plans`,
+          {
+            cache: "no-store",
+            signal: controller.signal,
+          }
+        );
+
+        if (!response.ok) {
+          throw new Error("Guncel paket bilgileri alinamadi.");
+        }
+
+        const data = await response.json();
+
+        if (!Array.isArray(data) || data.some(item =>
+          !Number.isFinite(item.annualPrice) ||
+          !Number.isFinite(item.effectiveAnnualPrice) ||
+          item.annualPrice <= 0 ||
+          item.effectiveAnnualPrice < 0 ||
+          item.effectiveAnnualPrice > item.annualPrice
+        )) {
+          throw new Error("Paket fiyat bilgileri gecersiz.");
+        }
+
+        if (!controller.signal.aborted) {
+          setLivePlans(data);
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setPlansError("Güncel paket bilgileri alınamadı.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setPlansLoading(false);
+        }
+      }
+    }
+
+    void loadPlans();
+    return () => controller.abort();
+  }, [isExistingMembershipMode, planCode]);
+
+  const livePlan = livePlans.find(item => item.code === planCode);
+
+  const giftMode = !isExistingMembershipMode && planCode === "kobi" && first500?.available === true;
+  const campaignPending = !isExistingMembershipMode && planCode === "kobi" && campaignChecking;
+  const campaignUnavailable = !isExistingMembershipMode && planCode === "kobi" && !campaignChecking && !giftMode;
 
   const registrationNames = useMemo(() => {
-    if (typeof window === "undefined") {
+    if (isExistingMembershipMode || typeof window === "undefined") {
       return { businessName: "", applicantName: "" };
     }
 
@@ -202,7 +515,7 @@ function MembershipPaymentContent() {
         sessionStorage.getItem("neyeihtiyacvar.businessRegistrationDraft") ??
         localStorage.getItem("neyeihtiyacvar.businessRegistrationDraft");
 
-      if (rawDraft) {
+      if (!isExistingMembershipMode && rawDraft) {
         registrationDraft = JSON.parse(rawDraft);
       }
     } catch {
@@ -269,6 +582,8 @@ function MembershipPaymentContent() {
   }, []);
 
   useEffect(() => {
+    if (isExistingMembershipMode) return;
+
     const controller = new AbortController();
 
     void (async () => {
@@ -308,15 +623,32 @@ function MembershipPaymentContent() {
     })();
 
     return () => controller.abort();
-  }, []);
+  }, [isExistingMembershipMode]);
 
   function changePlan(code: PlanCode) {
+    if (promoApplying || transferBusy || transferOrder) return;
     sessionStorage.setItem("neyeihtiyacvar.selectedPlanCode", code);
     router.replace(
       `/uyelik/odeme?paket=${encodeURIComponent(code)}`,
     );
   }
   async function applyPromotionCode() {
+    if (!isExistingMembershipMode && (plansLoading || plansError || !livePlan)) {
+      setPromoError("Güncel paket bilgileri doğrulanamadı.");
+      return;
+    }
+
+    setLegalAccepted(false);
+
+    if (isRenewalMode && (!renewalQuote?.canRenew || renewalLoading || renewalError)) {
+      setPromoError("Yenileme bilgileri doğrulanamadı.");
+      return;
+    }
+
+    if (isUpgradeMode && (!selectedUpgrade || !upgradeQuote?.canUpgrade)) {
+      setPromoError("Geçerli bir üst paket seçiniz.");
+      return;
+    }
     if (!billingSaved) {
       setPromoError("Önce fatura bilgilerini kaydetmelisin.");
       return;
@@ -335,17 +667,30 @@ function MembershipPaymentContent() {
     setPromoApplying(true);
 
     try {
+      const token = getAccessToken();
+
+      if (isExistingMembershipMode && !token) {
+        router.replace("/giris");
+        return;
+      }
+
       const response = await fetch(
-        `${apiBaseUrl}/api/promotions/validate`,
+        isRenewalMode
+          ? `${apiBaseUrl}/api/membership-renewals/validate-promotion`
+          : isUpgradeMode
+            ? `${apiBaseUrl}/api/membership-upgrades/validate-promotion`
+            : `${apiBaseUrl}/api/promotions/validate`,
         {
           method: "POST",
           headers: {
             "Content-Type": "application/json",
+            ...(isExistingMembershipMode ? { Authorization: `Bearer ${token}` } : {}),
           },
-          body: JSON.stringify({
-            code: cleanCode,
-            planCode,
-          }),
+          body: JSON.stringify(isRenewalMode
+            ? { code: cleanCode }
+            : isUpgradeMode
+              ? { code: cleanCode, targetPlanId }
+              : { code: cleanCode, planCode }),
         },
       );
 
@@ -362,7 +707,20 @@ function MembershipPaymentContent() {
       }
 
       const result = data as PromotionValidationResult;
+
+      if (isRenewalMode && (
+        !result.valid ||
+        result.originalPrice !== renewalQuote?.renewal.effectiveAnnualPrice ||
+        !Number.isFinite(result.finalPrice) ||
+        result.finalPrice <= 0
+      )) {
+        setPromoError("Yenileme fiyatı doğrulanamadı. Sayfayı yenileyiniz.");
+        return;
+      }
+
       setPromoResult(result);
+
+      if (isExistingMembershipMode) return;
 
       sessionStorage.setItem(
         "neyeihtiyacvar.appliedPromotion",
@@ -384,7 +742,22 @@ function MembershipPaymentContent() {
   }
 
   async function completeFreeRegistration(autoCampaign = false) {
-    if (completingRegistration) return;
+    if (isExistingMembershipMode) return;
+
+    if (completingRegistration || transferLoading || transferBusy || transferOrder || promoApplying) return;
+
+    if (plansLoading || plansError || !livePlan) {
+      setPromoError("Güncel paket bilgileri doğrulanamadı.");
+      return;
+    }
+
+    if (!autoCampaign && promoResult &&
+        promoResult.originalPrice !== livePlan.effectiveAnnualPrice) {
+      setPromoResult(null);
+      setLegalAccepted(false);
+      setPromoError("Paket fiyatı değişti. Promosyonu tekrar uygulayınız.");
+      return;
+    }
 
     if (autoCampaign) {
       if (planCode !== "kobi" || !first500?.available || first500.remaining <= 0) {
@@ -669,39 +1042,257 @@ function MembershipPaymentContent() {
   }
 
   async function continueToPayment() {
+    if (transferBusy || transferLoading || promoApplying) return;
+
+    if (transferOrder) {
+      setTransferOpen(true);
+      return;
+    }
+
+    if (!isExistingMembershipMode && (plansLoading || plansError || !livePlan)) {
+      setPromoError("Güncel paket fiyatı doğrulanamadı.");
+      return;
+    }
+
+    if (!isExistingMembershipMode && promoResult &&
+        promoResult.originalPrice !== livePlan?.effectiveAnnualPrice) {
+      setPromoResult(null);
+      setLegalAccepted(false);
+      setPromoError("Paket fiyatı değişti. Sayfayı yenileyerek promosyonu tekrar uygulayınız.");
+      return;
+    }
+
     if (!billingSaved) {
       setBillingError("Önce fatura bilgilerini kaydetmelisin.");
       return;
     }
 
     if (!legalAccepted) {
-      setPromoError(
-        "Devam etmek için Ücretli İşletme Üyeliği ve Dijital Vitrin Sözleşmesini kabul etmelisin.",
-      );
+      setPromoError("Devam etmek için sözleşmeleri kabul etmelisin.");
       return;
     }
 
-    setPaymentMessage(
-      "Güvenli ödeme sistemimizin entegrasyon çalışmaları devam ediyor. Ücretli üyelik ödemeleri henüz başlatılmamıştır. İlk 500 işletmeye özel ücretsiz KOBİ üyeliği kampanyası ise kontenjan dahilinde kullanılabilir.",
-    );
+    const token = getAccessToken();
+
+    if (!token) {
+      router.replace("/giris");
+      return;
+    }
+
+    setTransferBusy(true);
+    setTransferError("");
+    setPromoError("");
+
+    try {
+      if (isRenewalMode) {
+        if (!renewalQuote?.canRenew || renewalLoading || renewalError) {
+          throw new Error("Üyelik yenileme bilgileri doğrulanamadı.");
+        }
+
+        if (promoResult &&
+            promoResult.originalPrice !== renewalQuote.renewal.effectiveAnnualPrice) {
+          setPromoResult(null);
+          setLegalAccepted(false);
+          throw new Error("Yenileme fiyatı değişti. Promosyonu tekrar uygulayınız.");
+        }
+
+        const response = await fetch(
+          `${apiBaseUrl}/api/membership-renewals/orders`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              membershipId: renewalQuote.membershipId,
+              planId: renewalQuote.currentPlan.id,
+              membershipStartsAtUtc: renewalQuote.startsAtUtc,
+              membershipExpiresAtUtc: renewalQuote.expiresAtUtc,
+              expectedAmount: promoResult?.finalPrice ??
+                renewalQuote.renewal.effectiveAnnualPrice,
+              promotionCode: promoResult?.code ?? null,
+              legalAccepted: true,
+            }),
+          },
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data?.message || "Yenileme siparişi oluşturulamadı.");
+        }
+
+        setTransferOrder(normalizeTransferOrder(data));
+        setTransferOpen(true);
+        return;
+      }
+
+      if (isUpgradeMode) {
+        if (!upgradeQuote?.canUpgrade || !selectedUpgrade || upgradeLoading || upgradeError) {
+          throw new Error("Paket yükseltme bilgileri doğrulanamadı.");
+        }
+
+        const response = await fetch(
+          `${apiBaseUrl}/api/membership-upgrades/orders`,
+          {
+            method: "POST",
+            headers: {
+              Authorization: `Bearer ${token}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              membershipId: upgradeQuote.membershipId,
+              previousPlanId: upgradeQuote.currentPlan.id,
+              targetPlanId: selectedUpgrade.id,
+              membershipStartsAtUtc: upgradeQuote.startsAtUtc,
+              membershipExpiresAtUtc: upgradeQuote.expiresAtUtc,
+              expectedAmount: promoResult?.finalPrice ?? selectedUpgrade.payableAmount,
+              promotionCode: promoResult?.code ?? null,
+              legalAccepted: true,
+            }),
+          },
+        );
+
+        const data = await response.json();
+
+        if (!response.ok) {
+          throw new Error(data?.message || "Yükseltme siparişi oluşturulamadı.");
+        }
+
+        setTransferOrder(normalizeTransferOrder(data));
+        setTransferOpen(true);
+        return;
+      }
+
+      const raw =
+        sessionStorage.getItem("neyeihtiyacvar.businessRegistrationDraft") ??
+        localStorage.getItem("neyeihtiyacvar.businessRegistrationDraft");
+
+      if (!raw) {
+        throw new Error("İşletme kayıt bilgileri bulunamadı.");
+      }
+
+      const draft = JSON.parse(raw);
+
+      const response = await fetch(
+        `${apiBaseUrl}/api/membership-orders/`,
+        {
+          method: "POST",
+          headers: {
+            Authorization: `Bearer ${token}`,
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({
+            planCode,
+            expectedAmount: promoResult?.finalPrice ?? livePlan!.effectiveAnnualPrice,
+            promotionCode: promoResult?.code ?? null,
+            registrationDraft: {
+              ...draft,
+              categorySlug: draft.categorySlug ?? "",
+              serviceSlug: draft.serviceSlug ?? "",
+            },
+            legalAccepted: true,
+          }),
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data?.message || "Ödeme siparişi oluşturulamadı.");
+      }
+
+      const order = normalizeTransferOrder(data);
+      setTransferOrder(order);
+      setTransferOpen(true);
+    } catch (error) {
+      const message = error instanceof Error
+        ? error.message : "Ödeme işlemi başlatılamadı.";
+
+      if (isExistingMembershipMode) {
+        setTransferError(message);
+      } else {
+        setPromoError(message);
+      }
+    } finally {
+      setTransferBusy(false);
+    }
+  }
+
+  async function reportTransferPayment() {
+    if (!transferOrder || transferBusy ||
+        transferOrder.paymentStatus !== "awaiting_transfer") return;
+
+    const token = getAccessToken();
+
+    if (!token) {
+      router.replace("/giris");
+      return;
+    }
+
+    if (!window.confirm(
+      "Havale/EFT işlemini gerçekleştirdiniz mi?"
+    )) return;
+
+    setTransferBusy(true);
+    setTransferError("");
+
+    try {
+      const response = await fetch(
+        `${apiBaseUrl}/api/membership-orders/${transferOrder.orderId}/report-payment`,
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${token}` },
+        },
+      );
+
+      const data = await response.json();
+
+      if (!response.ok) {
+        throw new Error(data?.message || "Ödeme bildirimi gönderilemedi.");
+      }
+
+      setTransferOrder(current => current
+        ? { ...current, paymentStatus: "reported" }
+        : current);
+    } catch (error) {
+      setTransferError(error instanceof Error
+        ? error.message : "Ödeme bildirimi gönderilemedi.");
+    } finally {
+      setTransferBusy(false);
+    }
+  }
+
+  async function copyTransferValue(value: string) {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopyMessage("Kopyalandı.");
+    } catch {
+      setCopyMessage("Kopyalanamadı. Bilgiyi elle kopyalayabilirsiniz.");
+    }
   }
 
   return (
     <SiteLayout>
       <section className="section-shell py-5 sm:py-6">
         <div className="mx-auto max-w-2xl">
-          <RegistrationProgress current={6} />
+          {!isExistingMembershipMode && <RegistrationProgress current={6} />}
 
           {!giftMode && !campaignPending && !campaignUnavailable ? (
           <div className="text-center">
             <p className="text-xs font-bold uppercase tracking-[0.14em] text-primary">
-              ÜYELİK / SON ADIM
+              {isRenewalMode ? "ÜYELİK / YENİLEME" : isUpgradeMode ? "ÜYELİK / PAKET YÜKSELTME" : "ÜYELİK / SON ADIM"}
             </p>
             <h1 className="mt-1 font-display text-2xl font-bold">
-              Paketini kontrol et
+              {isRenewalMode ? "Üyeliğinizi Yenileyin" : isUpgradeMode ? "Paketinizi Yükseltin" : "Paketini kontrol et"}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
-              Fatura bilgilerini tamamla ve üyelik işlemini onayla.
+              {isRenewalMode
+                ? "Fatura bilgilerinizi ve yeni üyelik döneminizi kontrol edin."
+                : isUpgradeMode
+                ? "Fatura bilgilerinizi ve yeni paketinizi kontrol edin."
+                : "Fatura bilgilerini tamamla ve üyelik işlemini onayla."}
             </p>
           </div>
 
@@ -1002,8 +1593,8 @@ function MembershipPaymentContent() {
             ) : null}
 
             
-            {!giftMode ? (
-            <div className="mt-3 hidden border-t border-border pt-3">
+            {!giftMode && !campaignPending && !campaignUnavailable ? (
+            <div className="mt-3 border-t border-border pt-3">
               <label className="mb-1 block text-[13px] font-medium">
                 Promosyon kodu
               </label>
@@ -1012,10 +1603,13 @@ function MembershipPaymentContent() {
                   <BadgePercent className="absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                   <input
                     value={promoCode}
-                    disabled={!billingSaved}
-                    onChange={(event) =>
-                      setPromoCode(event.target.value.toUpperCase())
-                    }
+                    disabled={!billingSaved || promoApplying || transferBusy || !!transferOrder}
+                    onChange={(event) => {
+                      setPromoCode(event.target.value.toUpperCase());
+                      setPromoResult(null);
+                      setPromoError("");
+                      sessionStorage.removeItem("neyeihtiyacvar.appliedPromotion");
+                    }}
                     className="h-10 w-full rounded-xl border border-input bg-background pl-9 pr-3 text-sm outline-none transition focus:ring-2 focus:ring-primary/15"
                     placeholder={billingSaved ? "Varsa promosyon kodunu gir" : "Önce fatura bilgilerini kaydet"}
                     maxLength={50}
@@ -1024,7 +1618,7 @@ function MembershipPaymentContent() {
                 <button
                   type="button"
                   onClick={() => void applyPromotionCode()}
-                  disabled={promoApplying || !billingSaved}
+                  disabled={promoApplying || !billingSaved || transferBusy || !!transferOrder || (isUpgradeMode && !upgradeQuote?.canUpgrade) || (isRenewalMode && (!renewalQuote?.canRenew || renewalLoading || !!renewalError))}
                   className="h-10 rounded-xl border border-border px-4 text-sm font-semibold transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {promoApplying ? "Kontrol..." : "Uygula"}
@@ -1044,7 +1638,7 @@ function MembershipPaymentContent() {
                         {promoResult.code} uygulandı
                       </div>
                       <div className="mt-1 text-xs">
-                        Birinci yıla özel paket fiyatı:{" "}
+                        {isRenewalMode ? "Yenileme bedeli:" : isUpgradeMode ? "Yükseltme bedeli:" : "Birinci yıla özel paket fiyatı:"}{" "}
                         <span className="line-through">
                           {promoResult.originalPrice.toLocaleString("tr-TR")} TL
                         </span>
@@ -1075,7 +1669,192 @@ function MembershipPaymentContent() {
             </div>
             ) : null}
 
-            {!giftMode && !campaignPending && !campaignUnavailable && billingSaved ? (
+            {isRenewalMode && (
+              <div className="mt-4 rounded-2xl border border-orange-200 bg-orange-50/60 p-4">
+                <h2 className="text-lg font-bold">Üyelik Yenileme Özeti</h2>
+
+                {renewalLoading ? (
+                  <p className="mt-3 text-sm">Yenileme bilgileri yükleniyor...</p>
+                ) : renewalError ? (
+                  <p role="alert" className="mt-3 text-sm text-red-700">
+                    {renewalError}
+                  </p>
+                ) : renewalQuote?.hasScheduledRenewal ? (
+                  <p className="mt-3 text-sm font-semibold text-green-700">
+                    Üyeliğinizin sonraki dönemi zaten yenilenmiştir.
+                  </p>
+                ) : renewalQuote?.hasPendingOrder ? (
+                  <p className="mt-3 text-sm">
+                    Bekleyen ödeme siparişiniz bulunmaktadır.
+                  </p>
+                ) : renewalQuote?.canRenew ? (
+                  <div className="mt-4 space-y-3 text-sm">
+                    <div className="flex justify-between gap-3">
+                      <span>Yenilenecek paket</span>
+                      <strong>{renewalQuote.currentPlan.name}</strong>
+                    </div>
+
+                    <div className="flex justify-between gap-3">
+                      <span>Hizmet hakkı</span>
+                      <strong>{renewalQuote.renewal.serviceLimit}</strong>
+                    </div>
+
+                    <div className="flex justify-between gap-3">
+                      <span>Yeni dönem başlangıcı</span>
+                      <strong>{renewalQuote.renewal.isEarlyRenewal
+                        ? new Date(renewalQuote.renewal.startsAtUtc).toLocaleDateString("tr-TR")
+                        : "Ödeme onay tarihi"}</strong>
+                    </div>
+
+                    <div className="flex justify-between gap-3">
+                      <span>Yeni dönem bitişi</span>
+                      <strong>{renewalQuote.renewal.isEarlyRenewal
+                        ? new Date(renewalQuote.renewal.expiresAtUtc).toLocaleDateString("tr-TR")
+                        : "Onaydan 1 yıl sonra"}</strong>
+                    </div>
+
+                    <div className="flex justify-between gap-3">
+                      <span>Normal yıllık fiyat</span>
+                      <strong>{renewalQuote.renewal.annualPrice.toLocaleString("tr-TR")} TL</strong>
+                    </div>
+
+                    {renewalQuote.renewal.campaignDiscountPercent > 0 && (
+                      <div className="flex justify-between gap-3 text-green-700">
+                        <span>{renewalQuote.renewal.campaignName || "Kampanya"} (%{renewalQuote.renewal.campaignDiscountPercent})</span>
+                        <strong>{renewalQuote.renewal.effectiveAnnualPrice.toLocaleString("tr-TR")} TL</strong>
+                      </div>
+                    )}
+
+                    {promoResult && (
+                      <div className="flex justify-between gap-3 text-green-700">
+                        <span>Promosyon indirimi ({promoResult.code})</span>
+                        <strong>-{promoResult.discountAmount.toLocaleString("tr-TR")} TL</strong>
+                      </div>
+                    )}
+
+                    <div className="flex items-center justify-between gap-3 border-t border-orange-200 pt-3">
+                      <div>
+                        <strong>Ödenecek Toplam</strong>
+                        <p className="text-xs text-muted-foreground">KDV dahil</p>
+                      </div>
+                      <strong className="text-2xl text-orange-600">
+                        {(promoResult?.finalPrice ?? renewalQuote.renewal.effectiveAnnualPrice).toLocaleString("tr-TR")} TL
+                      </strong>
+                    </div>
+
+                    <p className="text-xs text-muted-foreground">
+                      Mevcut işletme bilgileriniz korunacaktır. Yeni dönem tarihleri ödeme onayında kesinleşecektir.
+                    </p>
+                  </div>
+                ) : (
+                  <p className="mt-3 text-sm text-red-700">
+                    Üyelik yenileme şu anda kullanılamıyor.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {isUpgradeMode && (
+              <div className="mt-4 rounded-2xl border border-orange-200 bg-orange-50/60 p-4">
+                <h2 className="text-lg font-bold">Paket Yükseltme Özeti</h2>
+
+                {upgradeLoading ? (
+                  <p className="mt-3 text-sm">Paket bilgileri yükleniyor...</p>
+                ) : upgradeError ? (
+                  <p role="alert" className="mt-3 text-sm text-red-700">{upgradeError}</p>
+                ) : upgradeQuote && selectedUpgrade ? (
+                  <div className="mt-4 space-y-3 text-sm">
+                    <div className="flex justify-between gap-3">
+                      <span>Mevcut paket</span>
+                      <strong>{upgradeQuote.currentPlan.name}</strong>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span>Yeni paket</span>
+                      <strong>{selectedUpgrade.name}</strong>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span>Hizmet hakkı</span>
+                      <strong>
+                        {upgradeQuote.currentPlan.serviceLimit} → {selectedUpgrade.serviceLimit}
+                      </strong>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span>Üyelik dönemi</span>
+                      <strong>
+                        {selectedUpgrade.startsNewPeriod
+                          ? "Yeni 12 ay"
+                          : `${selectedUpgrade.remainingDays} gün`}
+                      </strong>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <span>Yeni paketin yıllık bedeli</span>
+                      <strong>{selectedUpgrade.annualPrice.toLocaleString("tr-TR", {
+                        style: "currency", currency: "TRY"
+                      })}</strong>
+                    </div>
+                    {selectedUpgrade.hasFuturePeriod && (
+                      <div className="space-y-3 rounded-xl border border-orange-200 p-3">
+                        <div className="flex justify-between gap-3">
+                          <span>Mevcut dönem yükseltme farkı</span>
+                          <strong>
+                            {selectedUpgrade.currentPayableAmount?.toLocaleString("tr-TR", {
+                              style: "currency", currency: "TRY"
+                            })}
+                          </strong>
+                        </div>
+                        <div className="flex justify-between gap-3">
+                          <span>Sonraki dönem yükseltme farkı</span>
+                          <strong>
+                            {selectedUpgrade.futurePayableAmount?.toLocaleString("tr-TR", {
+                              style: "currency", currency: "TRY"
+                            })}
+                          </strong>
+                        </div>
+                        <p className="text-xs text-muted-foreground">
+                          Her iki üyelik döneminiz yeni pakete yükseltilecek.
+                          Başlangıç ve bitiş tarihleri korunacaktır.
+                        </p>
+                      </div>
+                    )}
+                    {promoResult && (
+                      <div className="flex justify-between gap-3 text-green-700">
+                        <span>Promosyon indirimi ({promoResult.code})</span>
+                        <strong>
+                          -{promoResult.discountAmount.toLocaleString("tr-TR", {
+                            style: "currency", currency: "TRY"
+                          })}
+                        </strong>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between gap-3 border-t border-orange-200 pt-3">
+                      <div>
+                        <strong>Ödenecek Toplam</strong>
+                        <p className="text-xs text-muted-foreground">KDV dahil</p>
+                      </div>
+                      <strong className="text-2xl text-orange-600">
+                        {(promoResult?.finalPrice ?? selectedUpgrade.payableAmount).toLocaleString("tr-TR", {
+                          style: "currency", currency: "TRY"
+                        })}
+                      </strong>
+                    </div>
+                    <p className="text-xs text-muted-foreground">
+                      {selectedUpgrade.startsNewPeriod
+                        ? "Yeni üyelik döneminiz ödeme onayından itibaren başlayacaktır."
+                        : `Mevcut üyelik bitiş tarihiniz korunacaktır: ${new Date(upgradeQuote.expiresAtUtc).toLocaleDateString("tr-TR")}.`}
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Mevcut işletme bilgileriniz korunacaktır.
+                    </p>
+                  </div>
+                ) : (
+                  <p role="alert" className="mt-3 text-sm text-red-700">
+                    Seçilen paket yükseltme için uygun değil.
+                  </p>
+                )}
+              </div>
+            )}
+
+            {!isExistingMembershipMode && livePlan && !plansLoading && !plansError && !giftMode && !campaignPending && !campaignUnavailable && billingSaved ? (
               <div className="mt-4 rounded-2xl border border-orange-200 bg-orange-50/60 p-4">
                 <div className="text-sm font-black text-slate-950">
                   Sipariş Özeti
@@ -1085,7 +1864,7 @@ function MembershipPaymentContent() {
                   <div className="flex justify-between gap-4">
                     <span className="text-muted-foreground">Paket</span>
                     <span className="text-right font-bold">
-                      {plan.name}
+                      {livePlan.name}
                     </span>
                   </div>
 
@@ -1099,17 +1878,21 @@ function MembershipPaymentContent() {
                   <>
                       <div className="flex justify-between gap-4">
                         <span className="text-muted-foreground">Normal yıllık fiyat</span>
-                        <span className="line-through">
-                          {plan.regularAnnualPrice.toLocaleString("tr-TR")} TL
+                        <span className={livePlan.isCampaignActive ? "line-through text-muted-foreground" : "font-bold"}>
+                          {livePlan.annualPrice.toLocaleString("tr-TR")} TL
                         </span>
                       </div>
 
-                      <div className="flex justify-between gap-4">
-                        <span className="text-muted-foreground">Birinci yıla özel fiyat</span>
-                        <span className="font-bold">
-                          {plan.annualPrice.toLocaleString("tr-TR")} TL
-                        </span>
-                      </div>
+                      {livePlan.isCampaignActive && (
+                        <div className="flex justify-between gap-4 text-emerald-700">
+                          <span>
+                            {livePlan.campaignName} (%{livePlan.campaignDiscountPercent})
+                          </span>
+                          <span className="font-bold">
+                            {livePlan.effectiveAnnualPrice.toLocaleString("tr-TR")} TL
+                          </span>
+                        </div>
+                      )}
 
                       {promoResult ? (
                         <div className="flex justify-between gap-4">
@@ -1139,7 +1922,7 @@ function MembershipPaymentContent() {
                     <div className="text-2xl font-black text-orange-600">
                       {(promoResult
                         ? promoResult.finalPrice
-                        : plan.annualPrice
+                        : livePlan.effectiveAnnualPrice
                       ).toLocaleString("tr-TR")} TL
                     </div>
                   </div>
@@ -1147,7 +1930,7 @@ function MembershipPaymentContent() {
               </div>
             ) : null}
 
-            {planCode === "kobi" && first500?.available ? (
+            {!isExistingMembershipMode && planCode === "kobi" && first500?.available ? (
               <div className="mt-4 overflow-hidden rounded-[22px] border-2 border-emerald-300 bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-5 shadow-sm">
                 <div className="flex items-center justify-between gap-3">
                   <span className="rounded-full bg-emerald-700 px-3 py-1 text-[11px] font-black text-white">
@@ -1187,6 +1970,13 @@ function MembershipPaymentContent() {
                   onClick={() => void completeFreeRegistration(true)}
                   disabled={
                     completingRegistration ||
+                    transferLoading ||
+                    transferBusy ||
+                    !!transferOrder ||
+                    promoApplying ||
+                    plansLoading ||
+                    !!plansError ||
+                    !livePlan ||
                     !legalAccepted
                   }
                   className="mt-5 w-full rounded-xl bg-emerald-700 px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
@@ -1200,6 +1990,26 @@ function MembershipPaymentContent() {
                   Hediyenizi kullanmak için aşağıdaki üyelik sözleşmesini onaylayın.
                   Kontenjan, kayıt tamamlandığında kesinleşir.
                 </p>
+              </div>
+            ) : null}
+
+            {giftMode && !transferOrder && !completingRegistration ? (
+              <div className="mt-5">
+                <h2 className="mb-3 text-center font-display text-lg font-bold">
+                  Daha fazla hizmet alanına mı ihtiyacınız var?
+                </h2>
+
+                <MembershipPlanCards
+                  paymentMode
+                  onSelect={(code) => {
+                    if (code !== "avantaj" && code !== "profesyonel") return;
+                    setLegalAccepted(false);
+                    setPromoCode("");
+                    setPromoResult(null);
+                    setPromoError("");
+                    changePlan(code);
+                  }}
+                />
               </div>
             ) : null}
 
@@ -1253,7 +2063,7 @@ function MembershipPaymentContent() {
             <div className="mt-3 flex items-center justify-between gap-3 border-t border-border pt-3">
               <button
                 type="button"
-                onClick={() => router.back()}
+                onClick={() => isExistingMembershipMode ? router.push("/panel/uyeligim") : router.back()}
                 className="rounded-xl border border-border px-4 py-2 text-sm font-semibold transition hover:bg-muted"
               >
                 Geri
@@ -1265,6 +2075,13 @@ function MembershipPaymentContent() {
                   onClick={() => void completeFreeRegistration()}
                   disabled={
                     completingRegistration ||
+                    transferLoading ||
+                    transferBusy ||
+                    !!transferOrder ||
+                    promoApplying ||
+                    plansLoading ||
+                    !!plansError ||
+                    !livePlan ||
                     !billingSaved ||
                     !legalAccepted
                   }
@@ -1279,15 +2096,36 @@ function MembershipPaymentContent() {
                   type="button"
                   onClick={() => void continueToPayment()}
                   disabled={
+                    transferBusy ||
+                    transferLoading ||
+                    promoApplying ||
+                    (!transferOrder && !isExistingMembershipMode && (
+                      plansLoading ||
+                      !!plansError ||
+                      !livePlan
+                    )) ||
+                     (!transferOrder && isRenewalMode && (
+                       renewalLoading ||
+                       !renewalQuote?.canRenew ||
+                       !!renewalError
+                     )) ||
+                    (isUpgradeMode && (
+                      upgradeLoading ||
+                      !selectedUpgrade ||
+                      !upgradeQuote?.canUpgrade ||
+                      !!upgradeError
+                    )) ||
                     billingSaving ||
                     !billingSaved ||
                     !legalAccepted
                   }
                   className="rounded-xl bg-orange-600 px-5 py-2 text-sm font-bold text-white transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  {billingSaving
-                    ? "Kaydediliyor..."
-                    : "Ödemeye Geç"}
+                  {transferBusy
+                    ? "Hazırlanıyor..."
+                    : billingSaving
+                      ? "Kaydediliyor..."
+                      : isRenewalMode ? "Yenileme Ödemesine Geç" : isUpgradeMode ? "Yükseltme Ödemesine Geç" : "Ödemeye Geç"}
                 </button>
               )}
             </div>
@@ -1295,6 +2133,173 @@ function MembershipPaymentContent() {
           </div>
         </div>
       </section>
+
+      {!isExistingMembershipMode && !transferOrder && (plansLoading || plansError || !livePlan) && (
+        <div role="status" className="section-shell py-3 text-sm text-red-700">
+          {plansLoading
+            ? "Güncel paket bilgileri yükleniyor..."
+            : plansError || "Seçilen paket şu anda kullanılamıyor."}
+        </div>
+      )}
+
+      {transferError && !transferOpen && (
+        <div role="alert" className="section-shell py-3 text-sm text-red-700">
+          {transferError}
+        </div>
+      )}
+
+      {transferOrder && !transferOpen && (
+        <div className="section-shell pb-6 text-center">
+          <button
+            type="button"
+            onClick={() => setTransferOpen(true)}
+            className="rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white"
+          >
+            Mevcut Ödeme Siparişimi Gör
+          </button>
+        </div>
+      )}
+
+      {transferOrder && transferOpen && (
+        <div
+          className="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/60 p-3"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="transfer-title"
+        >
+          <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
+            <div className="flex items-center justify-between gap-3">
+              <h2 id="transfer-title" className="font-display text-xl font-black">
+                Havale / EFT ile Ödeme
+              </h2>
+
+              <button
+                type="button"
+                aria-label="Kapat"
+                disabled={transferBusy}
+                onClick={() => {
+                  if (transferOrder.paymentStatus === "reported") {
+                    router.replace("/");
+                  } else {
+                    setTransferOpen(false);
+                  }
+                }}
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 rounded-xl bg-orange-50 p-4 text-center">
+              <p className="text-sm text-slate-600">Ödenecek tutar</p>
+              <p className="mt-1 text-3xl font-black text-orange-600">
+                {transferOrder.finalAmount.toLocaleString("tr-TR", {
+                  style: "currency",
+                  currency: "TRY",
+                })}
+              </p>
+            </div>
+
+            {transferOrder.paymentStatus === "reported" ? (
+              <div className="mt-4 rounded-xl border border-green-200 bg-green-50 p-4">
+                <CheckCircle2 className="mb-2 size-7 text-green-600" />
+                <h3 className="font-bold text-green-800">
+                  Ödeme bildiriminiz alındı.
+                </h3>
+                <p className="mt-2 text-sm leading-6 text-green-800">
+                  Ödemeniz banka hareketleri üzerinden kontrol edilecektir.
+                  Neye İhtiyaç Var platformunu tercih ettiğiniz için teşekkür eder,
+                  bol kazançlar dileriz.
+                </p>
+                <p className="mt-2 text-sm font-semibold">
+                  Durum: Banka kontrolü bekleniyor.
+                </p>
+
+                <button
+                  type="button"
+                  onClick={() => router.replace("/")}
+                  className="mt-4 w-full rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-orange-700"
+                >
+                  Ana Sayfaya Dön
+                </button>
+              </div>
+            ) : (
+              <>
+                <div className="mt-4 divide-y divide-slate-200 rounded-xl border border-slate-200 px-3">
+                  {([
+                    ["Banka adı", transferOrder.bankAccount.bankName],
+                    ["Hesap sahibi", transferOrder.bankAccount.accountHolder],
+                    ["IBAN", transferOrder.bankAccount.iban],
+                    ["Havale / EFT açıklaması", transferOrder.bankAccount.description],
+                  ]).map(([label, value]) => (
+                    <div key={label} className="flex items-center justify-between gap-3 py-3">
+                      <div className="min-w-0">
+                        <p className="text-xs text-slate-500">{label}</p>
+                        <p className="break-all text-sm font-bold">{value}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => void copyTransferValue(value)}
+                        className="shrink-0 rounded-lg border border-slate-200 px-2 py-1 text-xs font-semibold"
+                      >
+                        Kopyala
+                      </button>
+                    </div>
+                  ))}
+                </div>
+
+                <p role="status" className="mt-1 text-xs text-green-700">
+                  {copyMessage}
+                </p>
+
+                <div className="mt-4 rounded-xl border border-orange-200 bg-orange-50 p-3 text-sm leading-6 text-orange-900">
+                  Havale/EFT yaparken açıklama alanına yukarıda belirtilen
+                  işletme adını mutlaka yazınız.
+                </div>
+
+                <p className="mt-3 text-sm text-slate-600">
+                  Ödeme süresi: 72 saat.
+                </p>
+
+                {transferOrder.expiresAtUtc && (
+                  <p className="mt-1 text-xs text-slate-500">
+                    Son ödeme zamanı: {new Date(
+                      transferOrder.expiresAtUtc
+                    ).toLocaleString("tr-TR")}
+                  </p>
+                )}
+
+                {transferOrder.expiresAtUtc &&
+                  Date.parse(transferOrder.expiresAtUtc) <= Date.now() && (
+                  <p className="mt-3 text-sm font-semibold text-red-700">
+                    Ödeme süresi dolmuştur. Yeni transfer yapmayınız.
+                    Daha önce ödeme yaptıysanız bildiriminizi gönderiniz.
+                  </p>
+                )}
+
+                <button
+                  type="button"
+                  disabled={transferBusy ||
+                    transferOrder.paymentStatus !== "awaiting_transfer"}
+                  onClick={() => void reportTransferPayment()}
+                  className="mt-5 w-full rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-60"
+                >
+                  {transferBusy ? "Gönderiliyor..." : "Ödemeyi Yaptım"}
+                </button>
+
+                <p className="mt-2 text-center text-xs text-slate-500">
+                  Ödemeniz banka hareketleri kontrol edildikten sonra onaylanacaktır.
+                </p>
+              </>
+            )}
+
+            {transferError && (
+              <p role="alert" className="mt-3 text-sm text-red-700">
+                {transferError}
+              </p>
+            )}
+          </div>
+        </div>
+      )}
 
       {paymentMessage ? (
         <div

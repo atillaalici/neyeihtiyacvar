@@ -18,6 +18,7 @@ export default function AccountSecurity() {
   const [working, setWorking] = useState(false);
   const user = getStoredUser();
   const emailVerified = user?.emailVerified === true;
+  const phoneVerified = user?.phoneVerified === true;
   const verificationUrl = "/dogrula?channel=email&returnUrl=%2Fayarlar&autoSend=1";
 
   function logout() {
@@ -239,11 +240,17 @@ export default function AccountSecurity() {
                               SMS Doğrulama
                             </p>
                             <p className="mt-1 text-xs text-slate-500">
-                              Telefon doğrulaması SMS servisiyle etkinleştirilecek.
+                              {phoneVerified
+                                ? user?.phoneNumber
+                                : "Telefon doğrulaması SMS servisiyle etkinleştirilecek."}
                             </p>
                           </div>
-                          <span className="shrink-0 rounded-full bg-slate-200 px-3 py-1 text-xs font-black text-slate-600">
-                            Yakında
+                          <span className={`shrink-0 rounded-full px-3 py-1 text-xs font-black ${
+                            phoneVerified
+                              ? "bg-green-100 text-green-700"
+                              : "bg-slate-200 text-slate-600"
+                          }`}>
+                            {phoneVerified ? "Doğrulandı" : "Yakında"}
                           </span>
                         </div>
                       </div>

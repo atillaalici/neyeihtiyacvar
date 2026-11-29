@@ -1,3 +1,4 @@
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 using Microsoft.EntityFrameworkCore;
 using NeyeIhtiyacVar.Api.Domain;
 
@@ -11,7 +12,11 @@ public static class TrackedNeedMatchNotifier
         IEnumerable<string>? onlyServiceSlugs = null)
     {
         if (!provider.IsActive ||
-            provider.PublicationStatus != PublicationStatus.Published)
+            provider.ModerationTerminated ||
+            provider.PublicationStatus != PublicationStatus.Published ||
+            !await dbContext.Providers
+                .WithValidMembership(dbContext)
+                .AnyAsync(x => x.Id == provider.Id))
         {
             return 0;
         }

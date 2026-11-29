@@ -1,3 +1,4 @@
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using NeyeIhtiyacVar.Api.Domain;
@@ -440,6 +441,11 @@ public static class NeedMessagingEndpoints
 
         if (!need.IsActive ||
             need.Status == NeedStatus.Cancelled)
+            return false;
+
+        if (!await db.Providers
+            .WithValidMembership(db)
+            .AnyAsync(x => x.Id == provider.Id))
             return false;
 
         if (need.TargetProviderId is Guid targetId)

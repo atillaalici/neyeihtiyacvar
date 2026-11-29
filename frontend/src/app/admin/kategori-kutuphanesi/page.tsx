@@ -1,8 +1,6 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { AdminNav } from "@/components/admin/AdminNav";
-import { SiteLayout } from "@/components/site/SiteLayout";
 import { apiBaseUrl } from "@/lib/api";
 import { getAccessToken } from "@/lib/auth";
 
@@ -267,11 +265,8 @@ export default function CategoryLibraryPage() {
   const listRow = "block w-full truncate rounded-md px-2 py-1.5 text-left text-sm hover:bg-muted";
 
   return (
-    <SiteLayout>
-      <AdminNav />
+    <>
       <section className="section-shell py-6 sm:py-8">
-        <h1 className="font-display text-3xl font-bold">Kategori Kütüphanesi</h1>
-        <p className="mt-1 mb-5 text-sm text-muted-foreground">Ana Kategori → Alt Kategori → Hizmet · Türkçe alfabetik sıralama</p>
         {message && <div role="status" className="mb-4 rounded-xl border bg-card p-3 text-sm">{message}</div>}
         {loading && <p className="mb-3 text-sm">Kategoriler yükleniyor...</p>}
         <div className="grid gap-4 lg:grid-cols-3">
@@ -368,6 +363,6 @@ export default function CategoryLibraryPage() {
           </div>
         </div>
       )}
-    </SiteLayout>
+    </>
   );
 }

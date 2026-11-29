@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 
-import { AdminNav } from "@/components/admin/AdminNav";
-import { SiteLayout } from "@/components/site/SiteLayout";
 import { Button } from "@/components/ui/button";
 import { adminFetch } from "@/lib/admin-api";
 import { apiBaseUrl } from "@/lib/api";
@@ -45,6 +43,7 @@ const statusLabels: Record<ApplicationStatus, string> = {
 export default function AdminApplicationsPage() {
   const [applications, setApplications] = useState<ProviderApplication[]>([]);
   const [loading, setLoading] = useState(true);
+  const [selectedStatus, setSelectedStatus] = useState<ApplicationStatus>("pending");
   const [error, setError] = useState("");
 
   const loadApplications = useCallback(async () => {
@@ -52,7 +51,7 @@ export default function AdminApplicationsPage() {
     setError("");
 
     try {
-      const response = await adminFetch(`${apiBaseUrl}/api/admin/provider-applications?status=pending`, {
+      const response = await adminFetch(`${apiBaseUrl}/api/admin/provider-applications?status=${selectedStatus}`, {
         cache: "no-store",
       });
 
@@ -69,7 +68,7 @@ export default function AdminApplicationsPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [selectedStatus]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -81,22 +80,30 @@ export default function AdminApplicationsPage() {
 
 
   return (
-    <SiteLayout>
-      <AdminNav />
-      <section className="border-b border-border bg-cream">
-        <div className="section-shell py-10 sm:py-14">
-          <p className="text-sm font-medium text-primary">Yönetim</p>
-          <h1 className="mt-2 font-display text-3xl font-bold sm:text-4xl">
-            İşletme Başvuruları
-          </h1>
-          <p className="mt-3 max-w-2xl text-muted-foreground">
-            Yeni işletme başvurularını dijital vitrin görünümünde inceleyin.
-          </p>
-
-        </div>
-      </section>
-
+    <>
       <section className="section-shell py-10 sm:py-14">
+        <div className="mb-6 flex flex-wrap gap-2">
+          {([
+            ["pending", "Bekleyenler"],
+            ["approved", "Onaylananlar"],
+            ["rejected", "Reddedilenler"],
+          ] as const).map(([status, label]) => (
+            <Button
+              key={status}
+              type="button"
+              variant={selectedStatus === status ? "default" : "outline"}
+              disabled={loading || selectedStatus === status}
+              onClick={() => {
+                setApplications([]);
+                setLoading(true);
+                setSelectedStatus(status);
+              }}
+              aria-pressed={selectedStatus === status}
+            >
+              {label}
+            </Button>
+          ))}
+        </div>
 
 
         {error && (
@@ -119,7 +126,7 @@ export default function AdminApplicationsPage() {
         {!loading && applications.length === 0 && (
           <div className="rounded-2xl border border-border bg-card p-8 text-center shadow-soft">
             <h2 className="font-display text-xl font-semibold">
-              Henüz işletme başvurusu yok
+              {selectedStatus === "pending" ? "Bekleyen başvuru yok" : selectedStatus === "approved" ? "Onaylanan başvuru yok" : "Reddedilen başvuru yok"}
             </h2>
           </div>
         )}
@@ -202,21 +209,19 @@ export default function AdminApplicationsPage() {
                     )}
                   </div>
 
-                  {application.status === "pending" && (
-                    <div className="flex shrink-0">
-                      <Button asChild>
-                        <Link href={`/admin/basvurular/${application.id}`}>
-                          Başvuruyu İncele
-                        </Link>
-                      </Button>
-                    </div>
-                  )}
+                  <div className="flex shrink-0">
+                    <Button asChild>
+                      <Link href={`/admin/basvurular/${application.id}?status=${application.status}`}>
+                        {application.status === "pending" ? "Başvuruyu İncele" : "Detayları Gör"}
+                      </Link>
+                    </Button>
+                  </div>
                 </div>
               </article>
             ))}
           </div>
         )}
       </section>
-    </SiteLayout>
+    </>
   );
 }

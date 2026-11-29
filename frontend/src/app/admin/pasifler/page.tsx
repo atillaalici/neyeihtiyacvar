@@ -3,8 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Building2, FileText, Search, Users } from "lucide-react";
 
-import { AdminNav } from "@/components/admin/AdminNav";
-import { SiteLayout } from "@/components/site/SiteLayout";
 import { Button } from "@/components/ui/button";
 import { adminFetch } from "@/lib/admin-api";
 import { apiBaseUrl } from "@/lib/api";
@@ -293,21 +291,7 @@ export default function AdminPassivePage() {
         : visibleNeeds.length;
 
   return (
-    <SiteLayout>
-      <AdminNav />
-
-      <section className="border-b border-border bg-cream">
-        <div className="section-shell py-10 sm:py-14">
-          <p className="text-sm font-medium text-primary">Yönetim</p>
-          <h1 className="mt-2 font-display text-3xl font-bold sm:text-4xl">
-            Pasifler
-          </h1>
-          <p className="mt-3 max-w-2xl text-muted-foreground">
-            Pasife alınmış kullanıcıları, işletmeleri ve ihtiyaç taleplerini
-            ayrı sekmelerde yönet.
-          </p>
-        </div>
-      </section>
+    <>
 
       <section className="section-shell py-10 sm:py-14">
         <div className="flex flex-col gap-4 xl:flex-row xl:items-center xl:justify-between">
@@ -518,7 +502,7 @@ export default function AdminPassivePage() {
           </div>
         )}
       </section>
-    </SiteLayout>
+    </>
   );
 }
 

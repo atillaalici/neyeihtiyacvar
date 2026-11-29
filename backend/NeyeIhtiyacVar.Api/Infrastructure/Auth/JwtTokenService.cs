@@ -11,7 +11,11 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options)
 {
     private readonly JwtOptions _options = options.Value;
 
-    public TokenResult CreateToken(AppUser user)
+    public const string MagicSessionClaim = "magic_passwordless";
+
+    public TokenResult CreateToken(
+        AppUser user,
+        bool magicPasswordless = false)
     {
         var now = DateTime.UtcNow;
         var expiresAtUtc = now.AddMinutes(_options.ExpirationMinutes);
@@ -25,6 +29,11 @@ public sealed class JwtTokenService(IOptions<JwtOptions> options)
             new(ClaimTypes.Name, user.DisplayName),
             new(ClaimTypes.Role, user.Role.ToString())
         };
+
+        if (magicPasswordless)
+        {
+            claims.Add(new Claim(MagicSessionClaim, "true"));
+        }
 
         var signingKey = new SymmetricSecurityKey(
             Encoding.UTF8.GetBytes(_options.Key));

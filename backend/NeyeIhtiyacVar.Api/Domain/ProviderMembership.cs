@@ -4,6 +4,9 @@ public sealed class ProviderMembership
 {
     public Guid Id { get; set; } = Guid.NewGuid();
 
+    public string? FeaturesSnapshotJson { get; set; }
+
+
     public Guid ProviderId { get; set; }
 
     public Provider Provider { get; set; } = null!;
@@ -19,6 +22,8 @@ public sealed class ProviderMembership
     // Satin alma anindaki degerleri saklar.
     // Plan fiyati daha sonra degisse bile eski uyeligin hesabi bozulmaz.
     public decimal AnnualPriceSnapshot { get; set; }
+
+    public bool IsAdminGranted { get; set; }
 
     public int ServiceLimitSnapshot { get; set; }
 

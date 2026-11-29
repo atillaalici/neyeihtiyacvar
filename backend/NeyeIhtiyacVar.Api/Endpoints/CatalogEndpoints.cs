@@ -1,3 +1,4 @@
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 using Microsoft.EntityFrameworkCore;
 using NeyeIhtiyacVar.Api.Infrastructure;
 
@@ -47,6 +48,8 @@ public static class CatalogEndpoints
                     slug = category.Slug,
                     providerCount = db.ProviderCategoryLibraryWorks
                         .Where(link =>
+                            db.Providers.WithValidMembership(db)
+                                .Any(p => p.Id == link.ProviderId) &&
                             link.Provider.IsActive &&
                             link.Provider.PublicationStatus ==
                                 NeyeIhtiyacVar.Api.Domain.PublicationStatus.Published &&

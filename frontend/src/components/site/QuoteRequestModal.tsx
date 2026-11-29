@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { apiBaseUrl } from "@/lib/api";
+import { questionsFor } from "@/lib/quote-questions";
 import { getAccessToken, getStoredUser } from "@/lib/auth";
 import {
   getStoredCoordinates,
@@ -21,11 +22,6 @@ type City = {
   districts: District[];
 };
 
-type Question = {
-  title: string;
-  options: string[];
-};
-
 type Props = {
   open: boolean;
   onClose: () => void;
@@ -35,54 +31,6 @@ type Props = {
   serviceGroupName?: string;
 };
 
-function questionsFor(workName: string): Question[] {
-  const name = workName.toLocaleLowerCase("tr-TR");
-
-  if (name.includes("klima") && name.includes("montaj")) {
-    return [
-      {
-        title: "Nasıl bir hizmete ihtiyacınız var?",
-        options: [
-          "Yalnızca klima montajı",
-          "Klima temini ve montajı",
-          "Henüz karar vermedim",
-        ],
-      },
-      {
-        title: "Kaç adet klima için hizmet istiyorsunuz?",
-        options: ["1 adet", "2 adet", "3 adet", "4 veya daha fazla"],
-      },
-    ];
-  }
-
-  if (name.includes("avize") && name.includes("montaj")) {
-    return [
-      {
-        title: "Nasıl bir hizmete ihtiyacınız var?",
-        options: [
-          "Yalnızca avize montajı",
-          "Avize temini ve montajı",
-          "Henüz karar vermedim",
-        ],
-      },
-      {
-        title: "Kaç adet avize monte edilecek?",
-        options: ["1 adet", "2 adet", "3 adet", "4 veya daha fazla"],
-      },
-    ];
-  }
-
-  return [
-    {
-      title: "Nasıl bir hizmete ihtiyacınız var?",
-      options: [
-        "Yalnızca hizmet",
-        "Ürün temini ve hizmet",
-        "Henüz karar vermedim",
-      ],
-    },
-  ];
-}
 
 export function QuoteRequestModal({
   open,
@@ -98,7 +46,7 @@ export function QuoteRequestModal({
   const [submitting, setSubmitting] = useState(false);
   const [submittedId, setSubmittedId] = useState("");
   const [step, setStep] = useState(0);
-  const [answers, setAnswers] = useState<Record<number, string>>({});
+  const [answers, setAnswers] = useState<Record<number, string | string[]>>({});
   const [detail, setDetail] = useState("");
   const [showFullName, setShowFullName] = useState(true);
   const [contactByPhone, setContactByPhone] = useState(true);
@@ -333,7 +281,7 @@ export function QuoteRequestModal({
 
   if (!mounted || !open) return null;
 
-  const questions = questionsFor(workName);
+  const questions = questionsFor(workName, serviceGroupName);
   const finished = step >= questions.length;
   const summaryStep = step === questions.length + 1;
   const question = questions[step];
@@ -407,7 +355,7 @@ export function QuoteRequestModal({
                     {item.title}
                   </p>
                   <p className="mt-0.5 text-xs font-medium sm:text-sm">
-                    {answers[index] ?? "Belirtilmedi"}
+                    {Array.isArray(answers[index]) ? (answers[index].join(", ") || "Belirtilmedi") : answers[index] ?? "Belirtilmedi"}
                   </p>
                 </div>
               ))}
@@ -634,39 +582,55 @@ export function QuoteRequestModal({
               </p>
               <h3 className="text-base font-bold sm:text-xl">{question.title}</h3>
               <div className={
-                  step === 1
+                  step === 1 && questions.length === 2
                     ? "grid grid-cols-2 gap-2 sm:grid-cols-4"
                     : "space-y-3"
                 }>
-                {question.options.map((option) => (
-                  <label
-                    key={option}
-                    className={`flex cursor-pointer rounded-xl border text-sm transition ${
-                      step === 1
-                        ? "min-h-10 items-center justify-center rounded-lg px-2 py-2 text-center text-xs font-medium"
-                        : "min-h-10 items-center px-3 py-2 text-left sm:min-h-12 sm:p-4"
-                    } ${
-                      answers[step] === option
-                        ? "border-orange-300 bg-orange-50/70 font-medium text-orange-700"
-                        : "border-slate-200 hover:border-orange-400"
-                    }`}
-                  >
-                    <input
-                      type="radio"
-                      name={`quote-question-${step}`}
-                      value={option}
-                      checked={answers[step] === option}
-                      onChange={() =>
-                        setAnswers((current) => ({
-                          ...current,
-                          [step]: option,
-                        }))
-                      }
-                      className="sr-only"
-                    />
-                    <span>{option}</span>
-                  </label>
-                ))}
+                {question.options.map((option) => {
+                  const answer = answers[step];
+                  const selected = Array.isArray(answer)
+                    ? answer.includes(option)
+                    : answer === option;
+
+                  return (
+                    <label
+                      key={option}
+                      className={`flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border-2 px-3 py-3 text-sm font-medium transition-colors ${
+                        selected
+                          ? "border-orange-500 bg-orange-50 text-orange-800"
+                          : "border-slate-300 bg-white text-slate-800 hover:border-orange-400"
+                      }`}
+                    >
+                      <input
+                        type={question.multiple ? "checkbox" : "radio"}
+                        name={`quote-question-${step}`}
+                        value={option}
+                        checked={selected}
+                        onChange={() =>
+                          setAnswers((current) => {
+                            if (!question.multiple) {
+                              return { ...current, [step]: option };
+                            }
+
+                            const previous = current[step];
+                            const values = Array.isArray(previous)
+                              ? previous
+                              : previous ? [previous] : [];
+
+                            return {
+                              ...current,
+                              [step]: values.includes(option)
+                                ? values.filter((item) => item !== option)
+                                : [...values, option],
+                            };
+                          })
+                        }
+                        className="h-4 w-4 shrink-0 accent-orange-600"
+                      />
+                      <span>{option}</span>
+                    </label>
+                  );
+                })}
               </div>
 
               {step === questions.length - 1 ? (
@@ -748,7 +712,7 @@ export function QuoteRequestModal({
                 const description = [
                   ...questions.map(
                     (item, index) =>
-                      `${item.title}: ${answers[index] ?? "Belirtilmedi"}`,
+                      `${item.title}: ${Array.isArray(answers[index]) ? (answers[index].join(", ") || "Belirtilmedi") : answers[index] ?? "Belirtilmedi"}`,
                   ),
                   detail.trim()
                     ? `Detaylı Açıklama: ${detail.trim()}`
@@ -853,7 +817,7 @@ export function QuoteRequestModal({
           ) : (
             <button
               type="button"
-              disabled={!answers[step]}
+              disabled={!answers[step] || (Array.isArray(answers[step]) && answers[step].length === 0)}
               onClick={() => setStep((current) => current + 1)}
               className="flex-1 rounded-lg bg-orange-600 px-4 py-2 text-sm font-semibold text-white disabled:opacity-40"
             >

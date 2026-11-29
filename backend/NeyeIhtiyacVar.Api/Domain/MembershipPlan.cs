@@ -12,6 +12,17 @@ public sealed class MembershipPlan
 
     public decimal AnnualPrice { get; set; }
 
+    public bool CampaignEnabled { get; set; }
+
+    public string? CampaignName { get; set; }
+
+    public decimal CampaignDiscountPercent { get; set; }
+
+    public DateTime? CampaignStartsAtUtc { get; set; }
+
+    public DateTime? CampaignEndsAtUtc { get; set; }
+
+
     public int ServiceLimit { get; set; }
 
     public bool IsRecommended { get; set; }

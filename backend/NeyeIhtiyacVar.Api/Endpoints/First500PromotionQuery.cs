@@ -27,6 +27,12 @@ public static class First500PromotionQuery
                   AND o."IsActive" = TRUE
                   AND p."IsActive" = TRUE
                   AND p."MaxUses" = 1
+                  AND NOT EXISTS (
+                      SELECT 1
+                      FROM "MembershipOrders" AS m
+                      WHERE m."PromotionCode" = p."Code"
+                        AND m."Status" = 'pending'
+                  )
                   AND p."UsedCount" = 0
                   AND p."UsedAtUtc" IS NULL
                   AND p."DiscountType" = 'percentage'

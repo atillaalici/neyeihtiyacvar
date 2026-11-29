@@ -27,8 +27,14 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<Provider> Providers => Set<Provider>();
 
     public DbSet<ProviderMembership> ProviderMemberships => Set<ProviderMembership>();
+    public DbSet<ProviderMembershipPeriod> ProviderMembershipPeriods => Set<ProviderMembershipPeriod>();
 
     public DbSet<MembershipOrder> MembershipOrders => Set<MembershipOrder>();
+
+    public DbSet<Invoice> Invoices => Set<Invoice>();
+    public DbSet<InvoiceSettings> InvoiceSettings => Set<InvoiceSettings>();
+
+    public DbSet<BankAccountSettings> BankAccountSettings => Set<BankAccountSettings>();
 
     public DbSet<AnalyticsEvent> AnalyticsEvents => Set<AnalyticsEvent>();
 
@@ -49,6 +55,9 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     public DbSet<LegalAcceptance> LegalAcceptances => Set<LegalAcceptance>();
 
     public DbSet<AppUser> Users => Set<AppUser>();
+
+    public DbSet<MagicLoginToken> MagicLoginTokens
+        => Set<MagicLoginToken>();
 
     public DbSet<UserExternalLogin> UserExternalLogins => Set<UserExternalLogin>();
 
@@ -93,6 +102,52 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
 
+        modelBuilder.Entity<MagicLoginToken>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.HasIndex(x => x.TokenHash).IsUnique();
+
+            entity.HasIndex(x => x.ExpiresAtUtc);
+
+            entity.HasIndex(x => new
+            {
+                x.SourceOutboxType,
+                x.SourceOutboxId
+            });
+
+            entity.Property(x => x.SourceOutboxType)
+                .HasMaxLength(50);
+
+            entity.HasIndex(x => new
+            {
+                x.UserId,
+                x.Purpose,
+                x.CreatedAtUtc
+            });
+
+            entity.Property(x => x.TokenHash)
+                .HasMaxLength(64)
+                .IsRequired();
+
+            entity.Property(x => x.RecipientEmail)
+                .HasMaxLength(254)
+                .IsRequired();
+
+            entity.Property(x => x.Purpose)
+                .HasMaxLength(50)
+                .IsRequired();
+
+            entity.Property(x => x.DestinationPath)
+                .HasMaxLength(250)
+                .IsRequired();
+
+            entity.HasOne(x => x.User)
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Cascade);
+        });
+
         modelBuilder.Entity<AdminPushSubscription>(entity =>
         {
             entity.HasKey(x => x.Id);
@@ -122,6 +177,30 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         modelBuilder.Entity<AdminApplicationPushOutbox>(entity =>
         {
             entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.EventType)
+                .HasMaxLength(50)
+                .HasDefaultValue("provider_application")
+                .IsRequired();
+
+            entity.HasIndex(x => new
+            {
+                x.MembershipOrderId,
+                x.PushSubscriptionId,
+                x.EventType
+            }).IsUnique();
+
+            entity.ToTable(t => t.HasCheckConstraint(
+                "CK_AdminApplicationPushOutbox_EventReference",
+                """
+                ("EventType" = 'provider_application'
+                 AND "ProviderApplicationId" IS NOT NULL
+                 AND "MembershipOrderId" IS NULL)
+                OR
+                ("EventType" = 'payment_reported'
+                 AND "ProviderApplicationId" IS NULL
+                 AND "MembershipOrderId" IS NOT NULL)
+                """));
 
             entity.HasIndex(x => new
             {
@@ -182,10 +261,40 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
         {
             entity.HasKey(x => x.Id);
 
+            entity.Property(x => x.EventType)
+                .HasMaxLength(50)
+                .HasDefaultValue("job_opportunity")
+                .IsRequired();
+
             entity.HasIndex(x => new { x.NeedRequestId, x.RecipientUserId })
                 .IsUnique();
 
+            entity.HasIndex(x => new { x.MembershipOrderId, x.RecipientUserId, x.EventType })
+                .IsUnique();
+
+            entity.HasIndex(x => new { x.ProviderId, x.EventType })
+                .IsUnique();
+
+            entity.HasIndex(x => new
+            {
+                x.ProviderMembershipId,
+                x.MembershipExpiresAtSnapshot,
+                x.EventType
+            }).IsUnique();
+
             entity.HasIndex(x => new { x.Status, x.NextAttemptAtUtc });
+
+            entity.ToTable(t => t.HasCheckConstraint(
+                "CK_EmailOutbox_EventReference",
+                """
+                ("EventType" = 'job_opportunity' AND "NeedRequestId" IS NOT NULL AND "MembershipOrderId" IS NULL AND "ProviderId" IS NULL AND "ProviderMembershipId" IS NULL AND "MembershipExpiresAtSnapshot" IS NULL)
+                OR
+                ("EventType" = 'payment_reported' AND "MembershipOrderId" IS NOT NULL AND "NeedRequestId" IS NULL AND "ProviderId" IS NULL AND "ProviderMembershipId" IS NULL AND "MembershipExpiresAtSnapshot" IS NULL)
+                OR
+                ("EventType" = 'provider_welcome' AND "ProviderId" IS NOT NULL AND "NeedRequestId" IS NULL AND "MembershipOrderId" IS NULL AND "ProviderMembershipId" IS NULL AND "MembershipExpiresAtSnapshot" IS NULL)
+                OR
+                ("EventType" IN ('membership_reminder_15', 'membership_reminder_7', 'membership_reminder_1') AND "ProviderMembershipId" IS NOT NULL AND "MembershipExpiresAtSnapshot" IS NOT NULL AND "NeedRequestId" IS NULL AND "MembershipOrderId" IS NULL AND "ProviderId" IS NULL)
+                """));
 
             entity.Property(x => x.ToEmail).HasMaxLength(320).IsRequired();
             entity.Property(x => x.RecipientName).HasMaxLength(200).IsRequired();
@@ -266,10 +375,37 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 .HasDefaultValue("not_started")
                 .IsRequired();
             entity.Property(x => x.PaymentReference).HasMaxLength(200);
+            entity.Property(x => x.PaymentReviewNote).HasMaxLength(500);
+            entity.Property(x => x.PlanCodeSnapshot).HasMaxLength(50);
+            entity.Property(x => x.PlanNameSnapshot).HasMaxLength(100);
 
             entity.Property(x => x.OriginalAmount).HasPrecision(12, 2);
             entity.Property(x => x.DiscountAmount).HasPrecision(12, 2);
             entity.Property(x => x.FinalAmount).HasPrecision(12, 2);
+
+            entity.Property(x => x.ListAnnualPriceSnapshot).HasPrecision(12, 2);
+            entity.Property(x => x.EffectiveAnnualPriceSnapshot).HasPrecision(12, 2);
+            entity.Property(x => x.CampaignNameSnapshot).HasMaxLength(150);
+            entity.Property(x => x.CampaignDiscountPercentSnapshot).HasPrecision(5, 2);
+            entity.Property(x => x.CampaignDiscountAmountSnapshot).HasPrecision(12, 2);
+
+            entity.Property(x => x.TargetAnnualPriceSnapshot).HasPrecision(12, 2);
+            entity.Property(x => x.UpgradeCreditAmount).HasPrecision(12, 2);
+
+            entity.Property(x => x.UpgradeFuturePreviousPrice).HasPrecision(12, 2);
+            entity.Property(x => x.UpgradeFuturePayableAmount).HasPrecision(12, 2);
+            entity.Property(x => x.UpgradeCurrentPayableAmount).HasPrecision(12, 2);
+
+
+            entity.HasIndex(x => x.UpgradeMembershipId);
+            entity.HasIndex(x => x.RenewalMembershipId);
+
+            entity.HasIndex(x => x.PromotionCode)
+                .IsUnique()
+                .HasDatabaseName("IX_MembershipOrders_OnePendingPerPromotion")
+                .HasFilter("\"Status\" = 'pending' AND \"PromotionCode\" IS NOT NULL");
+
+
 
             entity.HasIndex(x => x.UserId)
                 .IsUnique()
@@ -685,6 +821,76 @@ modelBuilder.Entity<ProviderApplication>(entity =>
                 .IsConcurrencyToken();
         });
 
+        modelBuilder.Entity<InvoiceSettings>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Id).ValueGeneratedNever();
+
+            entity.Property(x => x.VatRate).HasPrecision(5, 2);
+
+            entity.Property(x => x.MembershipDescription)
+                .HasMaxLength(250).IsRequired();
+
+            entity.Property(x => x.UpgradeDescription)
+                .HasMaxLength(250).IsRequired();
+
+            entity.ToTable("InvoiceSettings", table =>
+            {
+                table.HasCheckConstraint(
+                    "CK_InvoiceSettings_SingleRow",
+                    """ "Id" = 1 """);
+
+                table.HasCheckConstraint(
+                    "CK_InvoiceSettings_VatRate",
+                    """ "VatRate" IS NULL OR ("VatRate" >= 0 AND "VatRate" <= 100) """);
+            });
+        });
+
+        modelBuilder.Entity<Invoice>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.Status).HasMaxLength(30).IsRequired();
+            entity.Property(x => x.InvoiceType).HasMaxLength(20);
+            entity.Property(x => x.InvoiceNumber).HasMaxLength(50);
+            entity.Property(x => x.BillingSnapshotJson).IsRequired();
+            entity.Property(x => x.ServiceDescription).HasMaxLength(250);
+            entity.Property(x => x.Currency).HasMaxLength(3).IsRequired();
+
+            entity.Property(x => x.NetAmount).HasPrecision(12, 2);
+            entity.Property(x => x.VatRate).HasPrecision(5, 2);
+            entity.Property(x => x.VatAmount).HasPrecision(12, 2);
+            entity.Property(x => x.TotalAmount).HasPrecision(12, 2);
+
+            entity.Property(x => x.InvoiceProvider).HasMaxLength(50).IsRequired();
+            entity.Property(x => x.ExternalInvoiceId).HasMaxLength(200);
+            entity.Property(x => x.Ettn).HasMaxLength(36);
+
+            entity.HasIndex(x => x.MembershipOrderId).IsUnique();
+            entity.HasIndex(x => x.InvoiceNumber).IsUnique();
+            entity.HasIndex(x => x.Ettn).IsUnique();
+            entity.HasIndex(x => new { x.InvoiceProvider, x.ExternalInvoiceId }).IsUnique();
+            entity.HasIndex(x => new { x.Status, x.CreatedAtUtc });
+
+            entity.HasOne(x => x.MembershipOrder)
+                .WithMany()
+                .HasForeignKey(x => x.MembershipOrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<BankAccountSettings>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.Property(x => x.BankName).HasMaxLength(150).IsRequired();
+            entity.Property(x => x.AccountHolder).HasMaxLength(250).IsRequired();
+            entity.Property(x => x.Iban).HasMaxLength(34).IsRequired();
+
+            entity.HasIndex(x => x.IsActive)
+                .IsUnique()
+                .HasFilter("\"IsActive\" = TRUE");
+        });
+
         modelBuilder.Entity<BillingInformation>(entity =>
         {
             entity.HasIndex(x => x.UserId).IsUnique();
@@ -707,6 +913,14 @@ modelBuilder.Entity<ProviderApplication>(entity =>
 
         modelBuilder.Entity<LegalAcceptance>(entity =>
         {
+            entity.HasOne(x => x.MembershipOrder)
+                .WithMany()
+                .HasForeignKey(x => x.MembershipOrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasIndex(x => new
+                { x.MembershipOrderId, x.DocumentCode })
+                .IsUnique();
             entity.HasIndex(x => x.UserId);
             entity.HasIndex(x => x.AcceptedAtUtc);
             entity.HasIndex(x => new { x.UserId, x.DocumentCode });
@@ -1002,8 +1216,56 @@ modelBuilder.Entity<ProviderApplication>(entity =>
             entity.Property(x => x.AnnualPrice)
                 .HasPrecision(12, 2);
 
+            entity.Property(x => x.CampaignName)
+                .HasMaxLength(150);
+
+            entity.Property(x => x.CampaignDiscountPercent)
+                .HasPrecision(5, 2);
+
+
             entity.Property(x => x.ServiceLimit)
                 .IsRequired();
+        });
+
+        modelBuilder.Entity<ProviderMembershipPeriod>(entity =>
+        {
+            entity.HasKey(x => x.Id);
+
+            entity.HasIndex(x => x.MembershipOrderId)
+                .IsUnique();
+
+            entity.HasIndex(x => new
+            {
+                x.ProviderMembershipId,
+                x.StartsAtUtc
+            }).IsUnique();
+
+            entity.HasIndex(x => new
+            {
+                x.AppliedAtUtc,
+                x.StartsAtUtc
+            });
+
+            entity.Property(x => x.AnnualPriceSnapshot)
+                .HasPrecision(12, 2);
+
+            entity.Property(x => x.PaidAmount)
+                .HasPrecision(12, 2);
+
+            entity.HasOne(x => x.ProviderMembership)
+                .WithMany()
+                .HasForeignKey(x => x.ProviderMembershipId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.MembershipOrder)
+                .WithMany()
+                .HasForeignKey(x => x.MembershipOrderId)
+                .OnDelete(DeleteBehavior.Restrict);
+
+            entity.HasOne(x => x.Plan)
+                .WithMany()
+                .HasForeignKey(x => x.PlanId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
 
         modelBuilder.Entity<ProviderMembership>(entity =>

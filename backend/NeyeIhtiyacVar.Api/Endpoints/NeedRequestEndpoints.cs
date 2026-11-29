@@ -1,3 +1,4 @@
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 using System.Globalization;
 using System.Security.Claims;
 using System.Text;
@@ -121,7 +122,7 @@ public static class NeedRequestEndpoints
             }
 
             var providers = await dbContext.Providers
-                .AsNoTracking()
+                .AsNoTracking().WithValidMembership(dbContext)
                 .Where(x =>
                     x.PublicationStatus == PublicationStatus.Published &&
                     (request.TargetProviderId == null || x.Id == request.TargetProviderId) &&
@@ -301,7 +302,7 @@ public static class NeedRequestEndpoints
             if (request.TargetProviderId is Guid targetProviderId)
             {
                 targetProvider = await dbContext.Providers
-                    .AsNoTracking()
+                    .AsNoTracking().WithValidMembership(dbContext)
                     .FirstOrDefaultAsync(x =>
                         x.Id == targetProviderId &&
                         x.IsActive &&
@@ -400,7 +401,7 @@ public static class NeedRequestEndpoints
                 needRequest.CategoryLibraryWorkId is Guid selectedWorkId)
             {
                 var matchedProviders = await dbContext.Providers
-                    .AsNoTracking()
+                    .AsNoTracking().WithValidMembership(dbContext)
                     .Where(provider =>
                         provider.IsActive &&
                         provider.PublicationStatus == PublicationStatus.Published &&
@@ -585,7 +586,7 @@ public static class NeedRequestEndpoints
             }
 
             var provider = await dbContext.Providers
-                .AsNoTracking()
+                .AsNoTracking().WithValidMembership(dbContext)
                 .FirstOrDefaultAsync(x =>
                     x.Id == request.TargetProviderId &&
                     x.IsActive &&

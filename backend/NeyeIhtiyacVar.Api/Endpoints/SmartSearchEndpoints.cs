@@ -1,3 +1,4 @@
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 using Microsoft.EntityFrameworkCore;
 using NeyeIhtiyacVar.Api.Domain;
 using NeyeIhtiyacVar.Api.Infrastructure;
@@ -95,7 +96,7 @@ public static class SmartSearchEndpoints
 
             var providersQuery =
                 dbContext.Providers
-                    .AsNoTracking()
+                    .AsNoTracking().WithValidMembership(dbContext)
                     .Where(x =>
                         x.IsActive &&
                         x.PublicationStatus ==

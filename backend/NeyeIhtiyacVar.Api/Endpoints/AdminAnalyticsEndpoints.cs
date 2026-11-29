@@ -28,6 +28,8 @@ public static class AdminAnalyticsEndpoints
             {
                 "weekly" => now.AddDays(-7),
                 "monthly" => now.AddDays(-30),
+                "quarterly" => now.AddMonths(-3),
+                "halfyearly" => now.AddMonths(-6),
                 "yearly" => now.AddDays(-365),
                 "total" => null,
                 _ => now.AddDays(-7)
@@ -127,6 +129,59 @@ public static class AdminAnalyticsEndpoints
                 .Take(10)
                 .ToList();
 
+            var dailyStats = await query
+                .Where(x =>
+                    x.EventType == "search_submit" ||
+                    x.EventType == "provider_view" ||
+                    x.EventType == "phone_click" ||
+                    x.EventType == "whatsapp_click")
+                .GroupBy(x => x.CreatedAtUtc.AddHours(3).Date)
+                .Select(g => new
+                {
+                    date = g.Key,
+                    searches = g.Count(x => x.EventType == "search_submit"),
+                    profileViews = g.Count(x => x.EventType == "provider_view"),
+                    phoneClicks = g.Count(x => x.EventType == "phone_click"),
+                    whatsappClicks = g.Count(x => x.EventType == "whatsapp_click")
+                })
+                .OrderBy(x => x.date)
+                .ToListAsync();
+
+            var today = now.AddHours(3).Date;
+
+            var firstDay = startUtc?.AddHours(3).Date
+                ?? (dailyStats.Count > 0
+                    ? dailyStats[0].date
+                    : today);
+
+            var monthlyBuckets = normalizedPeriod is "yearly" or "total";
+            var weeklyBuckets = normalizedPeriod is "quarterly" or "halfyearly";
+
+            var series = new List<object>();
+            var cursor = firstDay;
+
+            while (cursor <= today)
+            {
+                var next = monthlyBuckets
+                    ? new DateTime(cursor.Year, cursor.Month, 1).AddMonths(1)
+                    : cursor.AddDays(weeklyBuckets ? 7 : 1);
+
+                var rows = dailyStats
+                    .Where(x => x.date >= cursor && x.date < next)
+                    .ToList();
+
+                series.Add(new
+                {
+                    date = cursor.ToString("yyyy-MM-dd"),
+                    searches = rows.Sum(x => x.searches),
+                    profileViews = rows.Sum(x => x.profileViews),
+                    phoneClicks = rows.Sum(x => x.phoneClicks),
+                    whatsappClicks = rows.Sum(x => x.whatsappClicks)
+                });
+
+                cursor = next;
+            }
+
             return Results.Ok(new
             {
                 period = normalizedPeriod,
@@ -143,7 +198,8 @@ public static class AdminAnalyticsEndpoints
                         phoneClicks + whatsappClicks
                 },
                 topSearches,
-                topProviders
+                topProviders,
+                series
             });
         });
 

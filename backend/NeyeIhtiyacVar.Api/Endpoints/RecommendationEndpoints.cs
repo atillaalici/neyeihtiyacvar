@@ -1,3 +1,4 @@
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -604,7 +605,7 @@ public static class RecommendationEndpoints
             }
 
             var baseQuery = dbContext.Providers
-                .AsNoTracking()
+                .AsNoTracking().WithValidMembership(dbContext)
                 .Where(x =>
                     x.IsActive &&
                     x.PublicationStatus == PublicationStatus.Published);

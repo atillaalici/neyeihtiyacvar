@@ -219,7 +219,11 @@ public static class BusinessRegistrationEndpoints
                 await dbContext.SaveChangesAsync();
 
                 var token =
-                    tokenService.CreateToken(authenticatedUser);
+                    tokenService.CreateToken(
+                        authenticatedUser,
+                        magicPasswordless: principal.HasClaim(
+                            JwtTokenService.MagicSessionClaim,
+                            "true"));
 
                 return Results.Ok(new
                 {
@@ -341,6 +345,29 @@ public static class BusinessRegistrationEndpoints
                     message = "Ücretsiz üyelik için önce e-posta adresinizi doğrulamalısınız."
                 });
 
+            var expiryNow = DateTime.UtcNow;
+
+            await dbContext.MembershipOrders
+                .Where(x => x.UserId == userId &&
+                            x.Status == "pending" &&
+                            (x.PaymentStatus == "not_started" ||
+                             x.PaymentStatus == "awaiting_transfer") &&
+                            x.PaymentReportedAtUtc == null &&
+                            x.PaymentReference == null &&
+                            x.ExpiresAtUtc != null &&
+                            x.ExpiresAtUtc <= expiryNow)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(x => x.Status, "expired")
+                    .SetProperty(x => x.UpdatedAtUtc, expiryNow));
+
+            if (await dbContext.MembershipOrders.AsNoTracking()
+                .AnyAsync(x => x.UserId == userId &&
+                               x.Status == "pending"))
+                return Results.Conflict(new
+                {
+                    message = "Ödeme bekleyen siparişiniz bulunmaktadır."
+                });
+
             if (!string.Equals(request.PromotionCode?.Trim(), "AUTO-FIRST500", StringComparison.OrdinalIgnoreCase) &&
                 !await dbContext.Set<BillingInformation>().AsNoTracking().AnyAsync(x => x.UserId == userId))
                 return Results.BadRequest(new { message = "Önce fatura bilgilerini kaydetmelisin." });
@@ -393,10 +420,18 @@ public static class BusinessRegistrationEndpoints
             }
             else
             {
-                promo = await dbContext.PromotionCodes.FirstOrDefaultAsync(x => x.Code == code);
+                promo = await PromotionReservationService
+                    .LockAsync(dbContext, code);
                 if (promo is null)
                     return Results.NotFound(new { message = "Promosyon kodu bulunamadı." });
             }
+            if (await PromotionReservationService.IsReservedAsync(
+                    dbContext, promo.Code))
+                return Results.Conflict(new
+                {
+                    message = "Bu promosyon kodu bekleyen bir siparişe ayrılmıştır."
+                });
+
             if (promo.UsedCount > 0 || promo.UsedAtUtc.HasValue)
                 return Results.Conflict(new { message = "Bu promosyon kodu daha önce kullanılmış." });
             if (!promo.IsActive) return Results.BadRequest(new { message = "Bu promosyon kodu aktif değil." });
@@ -422,11 +457,16 @@ public static class BusinessRegistrationEndpoints
                     return Results.BadRequest(new { message = "Bu promosyonun bağlı olduğu kurum aktif değil." });
             }
 
+            var pricing = NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipPlanPricingService.Calculate(plan, now);
+            var basePrice = code == "AUTO-FIRST500"
+                ? plan.AnnualPrice
+                : pricing.EffectiveAnnualPrice;
+
             decimal discountAmount = promo.DiscountType == "percentage"
-                ? decimal.Round(plan.AnnualPrice * promo.DiscountValue / 100m, 2, MidpointRounding.AwayFromZero)
+                ? decimal.Round(basePrice * promo.DiscountValue / 100m, 2, MidpointRounding.AwayFromZero)
                 : promo.DiscountValue;
-            discountAmount = Math.Clamp(discountAmount, 0m, plan.AnnualPrice);
-            var finalPrice = plan.AnnualPrice - discountAmount;
+            discountAmount = Math.Clamp(discountAmount, 0m, basePrice);
+            var finalPrice = basePrice - discountAmount;
             if (finalPrice != 0m)
                 return Results.BadRequest(new { message = "Bu işlem yalnızca son tutarı 0 TL olan promosyonlarda kullanılabilir.", finalPrice });
 
@@ -529,13 +569,7 @@ public static class BusinessRegistrationEndpoints
 
                 // Her B grubunun kendi C secim limiti vardir.
                 // Profesyonel pakette C secimi sinirsizdir.
-                int? workLimit = plan.ServiceLimit switch
-                {
-                    2 => 3,
-                    5 => 5,
-                    12 => null,
-                    _ => 3
-                };
+                int? workLimit = NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipWorkLimitService.GetLimit(plan.Code);
 
                 var workCounts = await dbContext.CategoryLibraryWorks
                     .AsNoTracking()
@@ -611,6 +645,7 @@ public static class BusinessRegistrationEndpoints
             {
                 ProviderId = provider.Id, UserId = userId, PlanId = plan.Id,
                 AnnualPriceSnapshot = plan.AnnualPrice, ServiceLimitSnapshot = plan.ServiceLimit,
+                FeaturesSnapshotJson = NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipFeaturesSnapshotService.Create(plan),
                 StartsAtUtc = now, ExpiresAtUtc = now.AddYears(1), IsActive = true,
                 CreatedAtUtc = now, UpdatedAtUtc = now
             };
@@ -623,7 +658,7 @@ public static class BusinessRegistrationEndpoints
             {
                 PromotionCodeId = promo.Id, CampaignId = promo.CampaignId, OrganizationId = organizationId,
                 UserId = userId, UserDisplayName = user.DisplayName, UserEmail = user.Email,
-                PlanCode = plan.Code, OriginalPrice = plan.AnnualPrice, DiscountAmount = discountAmount,
+                PlanCode = plan.Code, OriginalPrice = basePrice, DiscountAmount = discountAmount,
                 FinalPrice = finalPrice, PaymentStatus = "free_completed", UsedAtUtc = now,
                 CreatedAtUtc = now, UpdatedAtUtc = now
             };
@@ -633,11 +668,11 @@ public static class BusinessRegistrationEndpoints
             {
                 UserId = userId,
                 DocumentCode = "ucretli-isletme-uyeligi",
-                DocumentVersion = "2026-10-01",
+                DocumentVersion = "2026-11-25",
                 ActionType = "initial_membership",
                 PlanCode = plan.Code,
                 PlanName = plan.Name,
-                OriginalPrice = plan.AnnualPrice,
+                OriginalPrice = basePrice,
                 DiscountAmount = discountAmount,
                 FinalPrice = finalPrice,
                 PromotionCode = promo.Code,
@@ -648,11 +683,11 @@ public static class BusinessRegistrationEndpoints
             {
                 UserId = userId,
                 DocumentCode = "iptal-iade-politikasi",
-                DocumentVersion = "2026-10-01",
+                DocumentVersion = "2026-11-25",
                 ActionType = "initial_membership",
                 PlanCode = plan.Code,
                 PlanName = plan.Name,
-                OriginalPrice = plan.AnnualPrice,
+                OriginalPrice = basePrice,
                 DiscountAmount = discountAmount,
                 FinalPrice = finalPrice,
                 PromotionCode = promo.Code,
@@ -715,7 +750,7 @@ public static class BusinessRegistrationEndpoints
                     membershipAgreementAcceptance.Id,
                     refundPolicyAcceptance.Id
                 },
-                planCode = plan.Code, originalPrice = plan.AnnualPrice, discountAmount, finalPrice,
+                planCode = plan.Code, originalPrice = basePrice, discountAmount, finalPrice,
                 applicationStatus = "pending", publicationStatus = "draft",
                 message = "İşletme kaydın tamamlandı. İşletmen yönetim panelinde hazır; yayınlanması yönetici onayından sonra gerçekleşecek."
             });

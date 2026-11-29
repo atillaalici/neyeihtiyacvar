@@ -1,5 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using NeyeIhtiyacVar.Api.Domain;
+using NeyeIhtiyacVar.Api.Infrastructure.Auth;
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 
 namespace NeyeIhtiyacVar.Api.Infrastructure.Email;
 
@@ -61,7 +63,8 @@ public sealed class EmailOutboxWorker(
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var sender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
 
-        var now = DateTime.UtcNow;
+        var utcNow = DateTime.UtcNow;
+        var now = utcNow.AddTicks(-(utcNow.Ticks % 10));
         var staleBefore = now.AddMinutes(-5);
 
         // Son denemede yarim kalan kayitlari Failed durumuna al.
@@ -137,13 +140,163 @@ public sealed class EmailOutboxWorker(
         if (email is null)
             return;
 
+        var recipient = await db.Users
+            .AsNoTracking()
+            .FirstOrDefaultAsync(
+                x => x.Id == email.RecipientUserId,
+                cancellationToken);
+
+        var eligible =
+            recipient is not null &&
+            recipient.IsActive &&
+            recipient.DeletedAtUtc == null &&
+            !string.IsNullOrWhiteSpace(recipient.Email) &&
+            string.Equals(
+                recipient.Email.Trim(),
+                email.ToEmail.Trim(),
+                StringComparison.OrdinalIgnoreCase) &&
+            (email.EventType switch
+            {
+                "payment_reported" =>
+                    (recipient.IsAdmin ||
+                     recipient.Role == UserRole.Admin) &&
+                    recipient.ReceiveApplicationEmailNotifications,
+
+                "provider_welcome" or "job_opportunity" =>
+                    recipient.Role == UserRole.Provider &&
+                    recipient.EmailVerifiedAtUtc.HasValue,
+
+                "membership_reminder_15" or
+                "membership_reminder_7" or
+                "membership_reminder_1" =>
+                    recipient.Role == UserRole.Provider &&
+                    recipient.EmailVerifiedAtUtc.HasValue,
+
+                _ => false
+            });
+
+        if (eligible && email.EventType is
+            ("membership_reminder_15" or
+             "membership_reminder_7" or
+             "membership_reminder_1"))
+        {
+            var reminderNow = DateTime.UtcNow;
+
+            eligible =
+                email.ProviderMembershipId.HasValue &&
+                email.MembershipExpiresAtSnapshot.HasValue &&
+                await MembershipReminderEligibility
+                    .EligibleMemberships(db, reminderNow)
+                    .AsNoTracking()
+                    .AnyAsync(m =>
+                        m.Id == email.ProviderMembershipId.Value &&
+                        m.UserId == email.RecipientUserId &&
+                        (m.ExpiresAtUtc ?? m.StartsAtUtc.AddYears(1)) ==
+                            email.MembershipExpiresAtSnapshot.Value,
+                        cancellationToken);
+
+            if (eligible)
+            {
+                var days = MembershipReminderEligibility.GetReminderDays(
+                    email.MembershipExpiresAtSnapshot!.Value,
+                    reminderNow);
+
+                eligible = days.HasValue &&
+                    email.EventType == $"membership_reminder_{days.Value}";
+            }
+        }
+
+        if (!eligible)
+        {
+            await db.EmailOutbox
+                .Where(x => x.Id == email.Id &&
+                            x.Status == "Processing" &&
+                            x.ProcessingStartedAtUtc == now)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(x => x.Status, "Failed")
+                    .SetProperty(x => x.ProcessingStartedAtUtc, (DateTime?)null)
+                    .SetProperty(x => x.LastError,
+                        "Alici artik bildirim icin uygun degil."),
+                    cancellationToken);
+
+            return;
+        }
+
+        var magicLinks = scope.ServiceProvider
+            .GetRequiredService<MagicLinkService>();
+
+        string? magicUrl = null;
         EmailSendResult result;
 
         try
         {
             string? customHtml = null;
 
-            if (email.Subject.StartsWith("Yeni İş Fırsatı:", StringComparison.Ordinal))
+            if (email.EventType is "payment_reported" or "provider_welcome")
+            {
+                var environment = scope.ServiceProvider
+                    .GetRequiredService<IHostEnvironment>();
+
+                var baseUrl = environment.IsDevelopment()
+                    ? "http://localhost:3000"
+                    : "https://neyeihtiyacvar.com";
+
+                var actionUrl = baseUrl + (email.EventType == "payment_reported"
+                    ? "/admin/muhasebe"
+                    : "/panel");
+
+                magicUrl = await magicLinks.CreateAsync(
+                    email.RecipientUserId,
+                    email.ToEmail,
+                    email.EventType,
+                    cancellationToken,
+                    sourceOutboxId: email.Id,
+                    sourceOutboxType: "general",
+                    sourceProcessingStartedAtUtc: now,
+                    sourceAttemptCount: email.AttemptCount);
+
+                actionUrl = magicUrl ?? actionUrl;
+
+                var orderType =
+                    email.EventType == "payment_reported" &&
+                    email.MembershipOrderId.HasValue
+                        ? await db.Set<MembershipOrder>()
+                            .AsNoTracking()
+                            .Where(x => x.Id == email.MembershipOrderId.Value)
+                            .Select(x => x.OrderType)
+                            .FirstOrDefaultAsync(cancellationToken)
+                        : null;
+
+                var isUpgrade = orderType == "upgrade";
+                var isRenewal = orderType == "renewal";
+
+                customHtml = MembershipEmailTemplate.Render(
+                    email.EventType,
+                    email.RecipientName,
+                    email.Message,
+                    actionUrl,
+                    isUpgrade,
+                    isRenewal);
+            }
+            else if (email.EventType is
+                "membership_reminder_15" or
+                "membership_reminder_7" or
+                "membership_reminder_1")
+            {
+                var environment = scope.ServiceProvider
+                    .GetRequiredService<IHostEnvironment>();
+
+                var actionUrl = environment.IsDevelopment()
+                    ? "http://localhost:3000/panel/uyeligim"
+                    : "https://neyeihtiyacvar.com/panel/uyeligim";
+
+                customHtml = MembershipEmailTemplate.Render(
+                    email.EventType,
+                    email.RecipientName,
+                    email.Message,
+                    actionUrl);
+            }
+            else if (email.Subject.StartsWith("Yeni İş Fırsatı:", StringComparison.Ordinal))
             {
                 var request = await db.Set<NeedRequest>()
                     .AsNoTracking()
@@ -153,7 +306,17 @@ public sealed class EmailOutboxWorker(
 
                 if (request is not null)
                 {
-                    var actionUrl =
+                    magicUrl = await magicLinks.CreateAsync(
+                        email.RecipientUserId,
+                        email.ToEmail,
+                        "job_opportunity",
+                        cancellationToken,
+                        sourceOutboxId: email.Id,
+                        sourceOutboxType: "general",
+                        sourceProcessingStartedAtUtc: now,
+                        sourceAttemptCount: email.AttemptCount);
+
+                    var actionUrl = magicUrl ??
                         "https://neyeihtiyacvar.com/panel";
 
                     customHtml = JobOpportunityEmailTemplate.Render(
@@ -182,10 +345,18 @@ public sealed class EmailOutboxWorker(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex,
-                "EmailOutbox gonderim hatasi. OutboxId={OutboxId}", email.Id);
+            logger.LogWarning(
+                "EmailOutbox gonderim hatasi. OutboxId={OutboxId}, ErrorType={ErrorType}",
+                email.Id, ex.GetType().Name);
 
-            result = new EmailSendResult(false, ErrorMessage: ex.Message);
+            result = new EmailSendResult(
+                false, ErrorMessage: "E-posta gonderim hatasi.");
+        }
+
+        if (!result.Success && magicUrl is not null)
+        {
+            await magicLinks.RevokeAsync(
+                magicUrl, cancellationToken);
         }
 
         var finishedAt = DateTime.UtcNow;

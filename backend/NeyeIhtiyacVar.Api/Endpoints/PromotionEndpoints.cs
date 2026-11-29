@@ -42,6 +42,9 @@ public static class PromotionEndpoints
                     && p.IsActive
                     && p.MaxUses == 1
                     && p.UsedCount == 0
+                    && !dbContext.MembershipOrders.Any(m =>
+                        m.PromotionCode == p.Code &&
+                        m.Status == "pending")
                     && p.UsedAtUtc == null
                     && p.DiscountType == "percentage"
                     && p.DiscountValue == 100m
@@ -553,8 +556,15 @@ public static class PromotionEndpoints
             ClaimsPrincipal principal,
             AppDbContext dbContext) =>
         {
-            var campaign = await dbContext.PromotionCampaigns
-                .FirstOrDefaultAsync(x => x.Id == id);
+            await using var transaction =
+                await dbContext.Database.BeginTransactionAsync();
+
+            var campaigns = await dbContext.PromotionCampaigns
+                .FromSqlInterpolated($@"SELECT * FROM ""PromotionCampaigns""
+                    WHERE ""Id"" = {id} FOR UPDATE")
+                .ToListAsync();
+
+            var campaign = campaigns.SingleOrDefault();
 
             if (campaign is null)
             {
@@ -564,11 +574,25 @@ public static class PromotionEndpoints
             campaign.IsActive = request.IsActive;
             campaign.UpdatedAtUtc = DateTime.UtcNow;
 
-            var codes = await dbContext.PromotionCodes
-                .Where(x =>
-                    x.CampaignId == id &&
-                    x.UsedCount == 0)
+            var lockedCodes = await dbContext.PromotionCodes
+                .FromSqlInterpolated($@"SELECT * FROM ""PromotionCodes""
+                    WHERE ""CampaignId"" = {id}
+                    AND ""UsedCount"" = 0
+                    ORDER BY ""Id"" FOR UPDATE")
                 .ToListAsync();
+
+            var reservedCodes = await dbContext.MembershipOrders
+                .AsNoTracking()
+                .Where(x => x.Status == "pending" &&
+                    x.PromotionCode != null)
+                .Select(x => x.PromotionCode)
+                .ToListAsync();
+
+            var reservedSet = reservedCodes.ToHashSet();
+
+            var codes = lockedCodes
+                .Where(x => !reservedSet.Contains(x.Code))
+                .ToList();
 
             foreach (var code in codes)
             {
@@ -591,6 +615,7 @@ public static class PromotionEndpoints
                 DateTime.UtcNow);
 
             await dbContext.SaveChangesAsync();
+            await transaction.CommitAsync();
 
             return Results.Ok(new
             {
@@ -682,8 +707,19 @@ public static class PromotionEndpoints
             ClaimsPrincipal principal,
             AppDbContext dbContext) =>
         {
-            var item = await dbContext.PromotionCodes
-                .FirstOrDefaultAsync(x => x.Id == id);
+            await using var transaction =
+                await dbContext.Database.BeginTransactionAsync();
+
+            var item = await PromotionReservationService
+                .LockByIdAsync(dbContext, id);
+
+            if (item is not null &&
+                await PromotionReservationService.IsReservedAsync(
+                    dbContext, item.Code))
+                return Results.Conflict(new
+                {
+                    message = "Bu promosyon kodu bekleyen bir siparişe ayrılmıştır."
+                });
 
             if (item is null)
             {
@@ -719,6 +755,7 @@ public static class PromotionEndpoints
                 DateTime.UtcNow);
 
             await dbContext.SaveChangesAsync();
+            await transaction.CommitAsync();
 
             return Results.Ok(new
             {
@@ -733,8 +770,19 @@ public static class PromotionEndpoints
             ClaimsPrincipal principal,
             AppDbContext dbContext) =>
         {
-            var item = await dbContext.PromotionCodes
-                .FirstOrDefaultAsync(x => x.Id == id);
+            await using var transaction =
+                await dbContext.Database.BeginTransactionAsync();
+
+            var item = await PromotionReservationService
+                .LockByIdAsync(dbContext, id);
+
+            if (item is not null &&
+                await PromotionReservationService.IsReservedAsync(
+                    dbContext, item.Code))
+                return Results.Conflict(new
+                {
+                    message = "Bu promosyon kodu bekleyen bir siparişe ayrılmıştır."
+                });
 
             if (item is null)
             {
@@ -767,6 +815,7 @@ public static class PromotionEndpoints
                 DateTime.UtcNow);
 
             await dbContext.SaveChangesAsync();
+            await transaction.CommitAsync();
 
             return Results.Ok(new
             {
@@ -780,8 +829,19 @@ public static class PromotionEndpoints
             ClaimsPrincipal principal,
             AppDbContext dbContext) =>
         {
-            var promo = await dbContext.PromotionCodes
-                .FirstOrDefaultAsync(x => x.Id == id);
+            await using var transaction =
+                await dbContext.Database.BeginTransactionAsync();
+
+            var promo = await PromotionReservationService
+                .LockByIdAsync(dbContext, id);
+
+            if (promo is not null &&
+                await PromotionReservationService.IsReservedAsync(
+                    dbContext, promo.Code))
+                return Results.Conflict(new
+                {
+                    message = "Bu promosyon kodu bekleyen bir siparişe ayrılmıştır."
+                });
 
             if (promo is null)
             {
@@ -855,6 +915,7 @@ public static class PromotionEndpoints
                 now);
 
             await dbContext.SaveChangesAsync();
+            await transaction.CommitAsync();
 
             return Results.Ok(new
             {
@@ -865,57 +926,11 @@ public static class PromotionEndpoints
             });
         });
 
-        admin.MapPost("/usages/{id:guid}/payment-status", async (
-            Guid id,
-            UpdatePromotionUsageStatusRequest request,
-            AppDbContext dbContext) =>
-        {
-            var usage = await dbContext.PromotionUsages
-                .FirstOrDefaultAsync(x => x.Id == id);
-
-            if (usage is null)
+        admin.MapPost("/usages/{id:guid}/payment-status", () =>
+            Results.Conflict(new
             {
-                return Results.NotFound(new
-                {
-                    message = "Promosyon kullanım kaydı bulunamadı."
-                });
-            }
-
-            var status = request.PaymentStatus
-                .Trim()
-                .ToLowerInvariant();
-
-            var allowed = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
-            {
-                "payment_pending",
-                "payment_succeeded",
-                "payment_cancelled",
-                "payment_failed",
-                "free_completed",
-                "admin_test"
-            };
-
-            if (!allowed.Contains(status))
-            {
-                return Results.BadRequest(new
-                {
-                    message = "Geçersiz ödeme durumu."
-                });
-            }
-
-            usage.PaymentStatus = status;
-            usage.UpdatedAtUtc = DateTime.UtcNow;
-
-            // Bilerek kod tekrar acilmaz.
-            await dbContext.SaveChangesAsync();
-
-            return Results.Ok(new
-            {
-                usage.Id,
-                usage.PaymentStatus,
-                codeRestored = false
-            });
-        });
+                message = "Promosyon ödeme durumu yalnızca ilgili üyelik ve muhasebe işlemleri üzerinden güncellenebilir."
+            }));
 
         app.MapPost("/api/promotions/validate", async (
             ValidatePromotionCodeRequest request,
@@ -940,7 +955,7 @@ public static class PromotionEndpoints
                 result.Promo.DiscountType,
                 result.Promo.DiscountValue,
                 planCode = result.Plan!.Code,
-                originalPrice = result.Plan.AnnualPrice,
+                originalPrice = result.FinalPrice + result.DiscountAmount,
                 result.DiscountAmount,
                 result.FinalPrice,
                 result.Promo.ExpiresAtUtc,
@@ -951,100 +966,12 @@ public static class PromotionEndpoints
             });
         });
 
-        app.MapPost("/api/promotions/claim", async (
-            ClaimPromotionCodeRequest request,
-            ClaimsPrincipal principal,
-            AppDbContext dbContext) =>
-        {
-            var userIdText =
-                principal.FindFirstValue(ClaimTypes.NameIdentifier);
-
-            if (!Guid.TryParse(userIdText, out var userId))
+        app.MapPost("/api/promotions/claim", () =>
+            Results.Conflict(new
             {
-                return Results.Unauthorized();
-            }
-
-            await using var transaction =
-                await dbContext.Database.BeginTransactionAsync(
-                    IsolationLevel.Serializable);
-
-            var result = await PromotionPricingService.ValidateAndCalculateAsync(
-                request.Code,
-                request.PlanCode,
-                dbContext,
-                tracking: true);
-
-            if (result.ErrorResult is not null)
-            {
-                await transaction.RollbackAsync();
-                return result.ErrorResult;
-            }
-
-            var promo = result.Promo!;
-            var plan = result.Plan!;
-
-            var user = await dbContext.Users
-                .AsNoTracking()
-                .FirstOrDefaultAsync(x => x.Id == userId);
-
-            if (user is null)
-            {
-                await transaction.RollbackAsync();
-                return Results.Unauthorized();
-            }
-
-            var now = DateTime.UtcNow;
-            var organizationId =
-                await OrganizationIdForPromoAsync(
-                    promo,
-                    dbContext);
-
-            promo.UsedCount = 1;
-            promo.UsedAtUtc = now;
-            promo.UsedByUserId = userId;
-            promo.IsActive = false;
-            promo.UpdatedAtUtc = now;
-
-            var usage = new PromotionUsage
-            {
-                PromotionCodeId = promo.Id,
-                CampaignId = promo.CampaignId,
-                OrganizationId = organizationId,
-                UserId = userId,
-                UserDisplayName = user.DisplayName,
-                UserEmail = user.Email,
-                PlanCode = plan.Code,
-                OriginalPrice = plan.AnnualPrice,
-                DiscountAmount = result.DiscountAmount,
-                FinalPrice = result.FinalPrice,
-                PaymentStatus =
-                    result.FinalPrice == 0
-                        ? "free_completed"
-                        : "payment_pending",
-                UsedAtUtc = now,
-                CreatedAtUtc = now,
-                UpdatedAtUtc = now
-            };
-
-            dbContext.PromotionUsages.Add(usage);
-
-            await dbContext.SaveChangesAsync();
-            await transaction.CommitAsync();
-
-            return Results.Ok(new
-            {
-                claimed = true,
-                usageId = usage.Id,
-                promo.Code,
-                planCode = plan.Code,
-                originalPrice = plan.AnnualPrice,
-                result.DiscountAmount,
-                result.FinalPrice,
-                paymentRequired = result.FinalPrice > 0,
-                paymentStatus = usage.PaymentStatus,
-                codeRestoredOnCancel = false
-            });
-        }).RequireAuthorization();
+                message = "Promosyon kodu yalnızca üyelik veya ödeme işlemi tamamlandığında kullanılabilir."
+            }))
+            .RequireAuthorization();
 
         return app;
     }

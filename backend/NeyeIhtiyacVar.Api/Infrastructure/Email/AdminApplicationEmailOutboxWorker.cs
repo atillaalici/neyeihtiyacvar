@@ -1,6 +1,7 @@
 using System.Text.Encodings.Web;
 using Microsoft.EntityFrameworkCore;
 using NeyeIhtiyacVar.Api.Domain;
+using NeyeIhtiyacVar.Api.Infrastructure.Auth;
 
 namespace NeyeIhtiyacVar.Api.Infrastructure.Email;
 
@@ -66,7 +67,8 @@ public sealed class AdminApplicationEmailOutboxWorker(
         var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
         var sender = scope.ServiceProvider.GetRequiredService<IEmailSender>();
 
-        var now = DateTime.UtcNow;
+        var utcNow = DateTime.UtcNow;
+        var now = utcNow.AddTicks(-(utcNow.Ticks % 10));
         var staleBefore = now.AddMinutes(-5);
 
         await db.AdminApplicationEmailOutbox
@@ -181,10 +183,27 @@ public sealed class AdminApplicationEmailOutboxWorker(
             return;
         }
 
+        var magicLinks = scope.ServiceProvider
+            .GetRequiredService<MagicLinkService>();
+
+        string? magicUrl = null;
         EmailSendResult result;
 
         try
         {
+            magicUrl = await magicLinks.CreateAsync(
+                email.RecipientUserId,
+                email.ToEmail,
+                "provider_application",
+                cancellationToken,
+                sourceOutboxId: email.Id,
+                sourceOutboxType: "admin_application",
+                sourceProcessingStartedAtUtc: now,
+                sourceAttemptCount: email.AttemptCount);
+
+            var safeActionUrl = HtmlEncoder.Default.Encode(
+                magicUrl ?? ActionUrl);
+
             var safeName = HtmlEncoder.Default.Encode(
                 string.IsNullOrWhiteSpace(email.RecipientName)
                     ? "Yönetici"
@@ -276,7 +295,7 @@ public sealed class AdminApplicationEmailOutboxWorker(
                               <table role="presentation" cellpadding="0" cellspacing="0" border="0">
                                 <tr>
                                   <td align="center" bgcolor="#2869a8" style="border-radius:8px">
-                                    <a href="{ActionUrl}" style="display:inline-block;padding:16px 26px;background-color:#2869a8;border-radius:8px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700">
+                                    <a href="{safeActionUrl}" style="display:inline-block;padding:16px 26px;background-color:#2869a8;border-radius:8px;color:#ffffff;text-decoration:none;font-size:15px;font-weight:700">
                                       İşletme Başvurularını Gör &rarr;
                                     </a>
                                   </td>
@@ -328,10 +347,18 @@ public sealed class AdminApplicationEmailOutboxWorker(
         }
         catch (Exception ex)
         {
-            logger.LogWarning(ex,
-                "Yonetici e-posta gonderim hatasi. OutboxId={OutboxId}", email.Id);
+            logger.LogWarning(
+                "Yonetici e-posta gonderim hatasi. OutboxId={OutboxId}, ErrorType={ErrorType}",
+                email.Id, ex.GetType().Name);
 
-            result = new EmailSendResult(false, ErrorMessage: ex.Message);
+            result = new EmailSendResult(
+                false, ErrorMessage: "Yonetici e-posta gonderim hatasi.");
+        }
+
+        if (!result.Success && magicUrl is not null)
+        {
+            await magicLinks.RevokeAsync(
+                magicUrl, cancellationToken);
         }
 
         var finishedAt = DateTime.UtcNow;

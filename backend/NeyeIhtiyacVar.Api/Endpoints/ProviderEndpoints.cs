@@ -1,3 +1,4 @@
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 using Microsoft.EntityFrameworkCore;
 using NeyeIhtiyacVar.Api.Domain;
 using NeyeIhtiyacVar.Api.Infrastructure;
@@ -27,7 +28,7 @@ public static class ProviderEndpoints
                 httpContext.User.Identity?.IsAuthenticated == true;
 
             var query = dbContext.Providers
-                .AsNoTracking()
+                .AsNoTracking().WithValidMembership(dbContext)
                 .Where(x => x.PublicationStatus == PublicationStatus.Published);
 
             if (!string.IsNullOrWhiteSpace(il))
@@ -299,7 +300,7 @@ public static class ProviderEndpoints
                 httpContext.User.Identity?.IsAuthenticated == true;
 
             var provider = await dbContext.Providers
-                .AsNoTracking()
+                .AsNoTracking().WithValidMembership(dbContext)
                 .Where(x =>
                     x.Slug == slug &&
                     x.PublicationStatus == PublicationStatus.Published)

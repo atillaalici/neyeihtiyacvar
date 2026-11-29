@@ -1,10 +1,22 @@
 ﻿"use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
+import {
+  AreaChart,
+  Area,
+  BarChart,
+  Bar,
+  PieChart,
+  Pie,
+  Cell,
+  CartesianGrid,
+  XAxis,
+  YAxis,
+  Tooltip,
+  ResponsiveContainer,
+} from "recharts";
 
-import { AdminNav } from "@/components/admin/AdminNav";
-import { SiteLayout } from "@/components/site/SiteLayout";
 
 import { apiBaseUrl } from "@/lib/api";
 import {
@@ -12,13 +24,22 @@ import {
   getAccessToken,
 } from "@/lib/auth";
 
-type Period = "weekly" | "monthly" | "yearly" | "total";
+type Period = "weekly" | "monthly" | "quarterly" | "halfyearly" | "yearly" | "total";
+
+type AnalyticsPoint = {
+  date: string;
+  searches: number;
+  profileViews: number;
+  phoneClicks: number;
+  whatsappClicks: number;
+};
 
 type AnalyticsResponse = {
   period: Period;
   startUtc: string | null;
   endUtc: string;
   generatedAtUtc: string;
+  series: AnalyticsPoint[];
   totals: {
     searches: number;
     profileViews: number;
@@ -47,6 +68,8 @@ const periodOptions: {
 }[] = [
   { key: "weekly", label: "Haftalık" },
   { key: "monthly", label: "Aylık" },
+  { key: "quarterly", label: "3 Aylık" },
+  { key: "halfyearly", label: "6 Aylık" },
   { key: "yearly", label: "Yıllık" },
   { key: "total", label: "Toplam" },
 ];
@@ -124,39 +147,51 @@ export default function AdminAnalyticsPage() {
     };
   }, [period]);
 
-  const maxSearchCount = useMemo(
-    () => Math.max(1, ...(data?.topSearches.map((x) => x.count) ?? [1])),
-    [data],
-  );
+  const metrics = [
+    { key: "searches", label: "Aramalar", color: "#2563eb" },
+    { key: "profileViews", label: "Profil Görüntülenmeleri", color: "#7c3aed" },
+    { key: "phoneClicks", label: "Telefon Tıklamaları", color: "#ea580c" },
+    { key: "whatsappClicks", label: "WhatsApp Tıklamaları", color: "#059669" },
+  ] as const;
+
+  const series = data?.series ?? [];
+
+  const channels = [
+    { name: "Telefon", value: data?.totals.phoneClicks ?? 0, color: "#ea580c" },
+    { name: "WhatsApp", value: data?.totals.whatsappClicks ?? 0, color: "#059669" },
+  ];
+
+  const dateLabel = (value: string) =>
+    new Date(value + "T12:00:00").toLocaleDateString("tr-TR", {
+      day: "numeric",
+      month: "short",
+      ...(period === "total" || period === "yearly" ? { year: "2-digit" } : {}),
+    });
+
+  const maxSearch = Math.max(1, ...(data?.topSearches.map(x => x.count) ?? []));
+  const maxContact = Math.max(1, ...(data?.topProviders.map(x => x.totalContactClicks) ?? []));
 
   return (
-    <SiteLayout>
-      <AdminNav />
-      <div className="section-shell py-8 sm:py-10">
-      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+    <div className="w-full min-w-0 px-4 py-6 sm:px-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
-          <div className="text-sm font-semibold text-primary">
-            Yönetim
-          </div>
-          <h1 className="mt-1 font-display text-3xl font-bold">
-            Platform İstatistikleri
-          </h1>
-          <p className="mt-2 max-w-3xl text-sm leading-6 text-muted-foreground">
-            Arama, işletme görüntülenme, telefon ve WhatsApp hareketlerini
-            merkezi olarak takip et.
+          <h2 className="text-2xl font-bold text-[#102c50]">Platform Hareketleri</h2>
+          <p className="mt-1 text-sm text-muted-foreground">
+            Arama, görüntülenme ve iletişim performansı
           </p>
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {periodOptions.map((item) => (
+          {periodOptions.map(item => (
             <button
               key={item.key}
               type="button"
+              aria-pressed={period === item.key}
               onClick={() => setPeriod(item.key)}
-              className={`h-10 rounded-xl border px-4 text-sm font-semibold transition ${
+              className={`rounded-lg px-4 py-2 text-sm font-semibold transition ${
                 period === item.key
-                  ? "border-primary bg-primary text-primary-foreground"
-                  : "border-border bg-background hover:border-primary/30 hover:bg-primary/5"
+                  ? "bg-[#102c50] text-white"
+                  : "bg-slate-100 text-slate-600 hover:bg-slate-200"
               }`}
             >
               {item.label}
@@ -165,82 +200,105 @@ export default function AdminAnalyticsPage() {
         </div>
       </div>
 
-      {error && (
-        <div className="mt-6 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-medium text-red-700">
+      {error ? (
+        <div role="alert" className="mt-6 rounded-lg bg-red-50 p-4 text-red-700">
           {error}
         </div>
-      )}
-
-      {loading ? (
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-          {Array.from({ length: 5 }).map((_, index) => (
-            <div
-              key={index}
-              className="h-32 animate-pulse rounded-2xl border border-border bg-card"
-            />
+      ) : loading ? (
+        <div className="mt-8 grid gap-8 lg:grid-cols-2">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="h-80 animate-pulse rounded-xl bg-slate-100" />
           ))}
         </div>
       ) : data ? (
         <>
-          <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-            {[
-              ["Aramalar", data.totals.searches],
-              ["Profil Görüntülenme", data.totals.profileViews],
-              ["Telefon", data.totals.phoneClicks],
-              ["WhatsApp", data.totals.whatsappClicks],
-              ["Toplam İletişim", data.totals.totalContactClicks],
-            ].map(([label, value]) => (
-              <div
-                key={String(label)}
-                className="rounded-2xl border border-border bg-card p-5 shadow-soft"
-              >
-                <div className="text-sm font-medium text-muted-foreground">
-                  {label}
+          <div className="mt-8 grid gap-x-8 gap-y-10 lg:grid-cols-2">
+            {metrics.map(metric => (
+              <section key={metric.key} className="min-w-0">
+                <h3 className="text-lg font-semibold text-slate-700">
+                  {metric.label}
+                </h3>
+
+                <div className="mt-2 text-4xl font-bold" style={{ color: metric.color }}>
+                  {number(data.totals[metric.key])}
                 </div>
-                <div className="mt-3 font-display text-3xl font-bold">
-                  {number(Number(value))}
+
+                <div className="mt-5 h-[280px] min-w-0">
+                  <ResponsiveContainer width="100%" height="100%">
+                    <AreaChart data={series} margin={{ top: 10, right: 15, bottom: 5, left: 0 }}>
+                      <defs>
+                        <linearGradient id={`analytics-${metric.key}`} x1="0" y1="0" x2="0" y2="1">
+                          <stop offset="0%" stopColor={metric.color} stopOpacity={0.22} />
+                          <stop offset="100%" stopColor={metric.color} stopOpacity={0.01} />
+                        </linearGradient>
+                      </defs>
+
+                      <CartesianGrid vertical={false} stroke="#e2e8f0" strokeDasharray="4 4" />
+                      <XAxis
+                        dataKey="date"
+                        tickFormatter={dateLabel}
+                        tick={{ fontSize: 12, fill: "#64748b" }}
+                        tickLine={false}
+                        axisLine={false}
+                        minTickGap={25}
+                      />
+                      <YAxis
+                        allowDecimals={false}
+                        domain={[0, (max: number) => Math.max(1, max)]}
+                        tick={{ fontSize: 12, fill: "#64748b" }}
+                        tickLine={false}
+                        axisLine={false}
+                        width={45}
+                      />
+                      <Tooltip
+                        labelFormatter={value => dateLabel(String(value))}
+                        contentStyle={{ borderRadius: 10, borderColor: "#e2e8f0" }}
+                      />
+                      <Area
+                        type="linear"
+                        dataKey={metric.key}
+                        name={metric.label}
+                        stroke={metric.color}
+                        strokeWidth={3}
+                        fill={`url(#analytics-${metric.key})`}
+                        dot={series.length === 1}
+                        activeDot={{ r: 5 }}
+                      />
+                    </AreaChart>
+                  </ResponsiveContainer>
                 </div>
-              </div>
+              </section>
             ))}
           </div>
 
-          <div className="mt-6 grid gap-6 xl:grid-cols-2">
-            <section className="rounded-2xl border border-border bg-card p-5 shadow-soft sm:p-6">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <h2 className="font-display text-xl font-bold">
-                    En Çok Arananlar
-                  </h2>
-                  <p className="mt-1 text-sm text-muted-foreground">
-                    Seçili dönemdeki ilk 10 arama.
-                  </p>
-                </div>
-              </div>
+          <div className="mt-10 grid gap-10 border-t border-slate-200 pt-8 xl:grid-cols-2">
+
+            <section className="min-w-0">
+              <h2 className="text-xl font-bold text-[#102c50]">
+                En Çok Aranan Hizmetler
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Seçili dönemdeki ilk 10 arama
+              </p>
 
               {data.topSearches.length === 0 ? (
-                <div className="mt-5 rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-                  Bu dönem için arama kaydı yok.
+                <div className="flex min-h-[260px] items-center justify-center text-sm text-slate-400">
+                  Bu dönemde arama kaydı bulunmuyor.
                 </div>
               ) : (
-                <div className="mt-5 space-y-4">
+                <div className="mt-6 space-y-5">
                   {data.topSearches.map((item, index) => (
-                    <div key={`${item.term}-${index}`}>
-                      <div className="flex items-center justify-between gap-4 text-sm">
-                        <span className="min-w-0 truncate font-medium">
+                    <div key={item.term}>
+                      <div className="flex justify-between gap-4 text-sm">
+                        <span className="min-w-0 break-words font-medium">
                           {index + 1}. {item.term}
                         </span>
                         <strong>{number(item.count)}</strong>
                       </div>
-
-                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-muted">
+                      <div className="mt-2 h-3 overflow-hidden rounded-full bg-slate-100">
                         <div
-                          className="h-full rounded-full bg-primary"
-                          style={{
-                            width: `${Math.max(
-                              5,
-                              Math.round((item.count / maxSearchCount) * 100),
-                            )}%`,
-                          }}
+                          className="h-full rounded-full bg-blue-600"
+                          style={{ width: `${item.count / maxSearch * 100}%` }}
                         />
                       </div>
                     </div>
@@ -249,72 +307,122 @@ export default function AdminAnalyticsPage() {
               )}
             </section>
 
-            <section className="rounded-2xl border border-border bg-card p-5 shadow-soft sm:p-6">
-              <h2 className="font-display text-xl font-bold">
-                En Çok İletişim Alan İşletmeler
+            <section className="min-w-0">
+              <h2 className="text-xl font-bold text-[#102c50]">
+                İletişim Kanalı Dağılımı
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Telefon + WhatsApp toplamına göre ilk 10 işletme.
+                Telefon ve WhatsApp tıklamalarının dağılımı
               </p>
 
-              {data.topProviders.length === 0 ? (
-                <div className="mt-5 rounded-xl border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-                  Bu dönem için işletme etkileşimi yok.
-                </div>
-              ) : (
-                <div className="mt-5 space-y-3">
-                  {data.topProviders.map((item, index) => (
-                    <div
-                      key={item.providerId}
-                      className="rounded-xl border border-border p-4"
+              <div className="relative mx-auto mt-4 h-[280px] w-full max-w-[340px]">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie
+                      data={data.totals.totalContactClicks > 0
+                        ? channels
+                        : [{ name: "Kayıt yok", value: 1, color: "#e2e8f0" }]}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius="65%"
+                      outerRadius="92%"
+                      stroke="none"
                     >
-                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                        <div className="min-w-0">
-                          <div className="font-semibold">
-                            {index + 1}. {item.businessName}
-                          </div>
-                          <div className="mt-1 text-xs text-muted-foreground">
-                            Görüntülenme {number(item.profileViews)} · Telefon{" "}
-                            {number(item.phoneClicks)} · WhatsApp{" "}
-                            {number(item.whatsappClicks)}
-                          </div>
-                        </div>
+                      {(data.totals.totalContactClicks > 0
+                        ? channels
+                        : [{ color: "#e2e8f0" }]).map((item, i) => (
+                        <Cell key={i} fill={item.color} />
+                      ))}
+                    </Pie>
+                    {data.totals.totalContactClicks > 0 && <Tooltip />}
+                  </PieChart>
+                </ResponsiveContainer>
 
-                        <div className="flex items-center gap-3">
-                          <div className="text-right">
-                            <div className="text-xs text-muted-foreground">
-                              İletişim
-                            </div>
-                            <div className="font-display text-xl font-bold">
-                              {number(item.totalContactClicks)}
-                            </div>
-                          </div>
-
-                          {item.slug && (
-                            <Link
-                              href={`/isletme/${item.slug}`}
-                              target="_blank"
-                              className="inline-flex h-9 items-center rounded-lg border border-border px-3 text-xs font-semibold hover:bg-accent"
-                            >
-                              Gör
-                            </Link>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
+                  <strong className="text-4xl text-[#102c50]">
+                    {number(data.totals.totalContactClicks)}
+                  </strong>
+                  <span className="text-sm text-slate-500">Toplam İletişim</span>
                 </div>
-              )}
+              </div>
+
+              <div className="mt-5 space-y-4">
+                {channels.map(channel => (
+                  <div key={channel.name} className="flex items-center justify-between">
+                    <div className="flex items-center gap-3">
+                      <span className="h-3 w-3 rounded-full" style={{ background: channel.color }} />
+                      <span className="font-medium">{channel.name}</span>
+                    </div>
+                    <div className="flex items-center gap-4">
+                      <strong>{number(channel.value)}</strong>
+                      <span className="w-14 text-right text-sm text-slate-500">
+                        %{data.totals.totalContactClicks
+                          ? Math.round(channel.value / data.totals.totalContactClicks * 100)
+                          : 0}
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
             </section>
           </div>
 
-          <div className="mt-6 text-xs text-muted-foreground">
-            Son güncelleme:{" "}
-            {new Date(data.generatedAtUtc).toLocaleString("tr-TR")}
+          <section className="mt-10 border-t border-slate-200 pt-8">
+            <h2 className="text-xl font-bold text-[#102c50]">
+              En Çok İletişim Alan İşletmeler
+            </h2>
+            <p className="mt-1 text-sm text-muted-foreground">
+              Telefon ve WhatsApp toplamına göre ilk 10 işletme
+            </p>
+
+            {data.topProviders.length === 0 ? (
+              <div className="py-16 text-center text-sm text-slate-400">
+                Bu dönemde işletme etkileşimi bulunmuyor.
+              </div>
+            ) : (
+              <div className="mt-6 divide-y divide-slate-200">
+                {data.topProviders.map((item, index) => (
+                  <div key={item.providerId} className="py-5">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <div>
+                        <h3 className="font-semibold text-[#102c50]">
+                          {index + 1}. {item.businessName}
+                        </h3>
+                        <p className="mt-1 text-sm text-slate-500">
+                          Görüntülenme: {number(item.profileViews)} · Telefon: {number(item.phoneClicks)} · WhatsApp: {number(item.whatsappClicks)}
+                        </p>
+                      </div>
+
+                      <div className="flex items-center gap-4">
+                        <strong className="text-xl">{number(item.totalContactClicks)}</strong>
+                        {item.slug && (
+                          <Link
+                            href={`/isletme/${item.slug}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="text-sm font-semibold text-blue-600 hover:underline"
+                          >
+                            Profili Gör
+                          </Link>
+                        )}
+                      </div>
+                    </div>
+
+                    <div className="mt-3 flex h-3 overflow-hidden rounded-full bg-slate-100">
+                      <div className="bg-orange-500" style={{ width: `${item.phoneClicks / maxContact * 100}%` }} />
+                      <div className="bg-emerald-600" style={{ width: `${item.whatsappClicks / maxContact * 100}%` }} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+
+          <div className="mt-8 border-t border-slate-200 pt-4 text-xs text-slate-500">
+            Son güncelleme: {new Date(data.generatedAtUtc).toLocaleString("tr-TR", { timeZone: "Europe/Istanbul" })}
           </div>
         </>
       ) : null}
-      </div>
-    </SiteLayout>
+    </div>
   );
 }

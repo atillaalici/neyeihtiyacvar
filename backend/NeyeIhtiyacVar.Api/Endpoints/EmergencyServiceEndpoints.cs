@@ -1,3 +1,4 @@
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 using System.Security.Claims;
 using Microsoft.EntityFrameworkCore;
 using NeyeIhtiyacVar.Api.Domain;
@@ -78,7 +79,7 @@ public static class EmergencyServiceEndpoints
             if (!string.IsNullOrEmpty(city) && !await db.Cities.AnyAsync(x => x.Slug == city && x.IsActive, ct)) return Results.BadRequest(new { message = "Geçersiz il." });
             if (!string.IsNullOrEmpty(district) && !await db.Districts.AnyAsync(x => x.Slug == district && x.City.Slug == city, ct)) return Results.BadRequest(new { message = "Geçersiz ilçe." });
             var neighbors = EmergencyProvinceNeighbors.Get(city);
-            var providers = await (from p in EligibleProviders(db.Providers.AsNoTracking(), db.ProviderEmergencyDeclarations)
+            var providers = await (from p in EligibleProviders(db.Providers.AsNoTracking().WithValidMembership(db), db.ProviderEmergencyDeclarations)
                 let rank = city != null && city != "" && p.CitySlug == city
                     ? (district != null && district != "" && p.DistrictSlug == district ? 0 : 1)
                     : (neighbors.Contains(p.CitySlug) ? 2 : 3)

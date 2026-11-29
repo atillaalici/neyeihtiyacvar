@@ -1,3 +1,4 @@
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 using Microsoft.EntityFrameworkCore;
 using NeyeIhtiyacVar.Api.Domain;
 using NeyeIhtiyacVar.Api.Infrastructure;
@@ -15,7 +16,7 @@ public static class PublicStatsEndpoints
                 x.IsActive &&
                 x.Role != UserRole.Admin);
 
-            var providers = await db.Providers.CountAsync(x =>
+            var providers = await db.Providers.WithValidMembership(db).CountAsync(x =>
                 x.IsActive &&
                 x.PublicationStatus == PublicationStatus.Published);
 

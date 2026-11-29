@@ -4,7 +4,8 @@ import dynamic from "next/dynamic";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CategoryABCSelector, type ABCSelection } from "@/components/auth/CategoryABCSelector";
+import type { ABCSelection } from "@/components/auth/CategoryABCSelector";
+import { RegistrationServiceSelector } from "@/components/auth/RegistrationServiceSelector";
 import { useRouter } from "next/navigation";
 
 import { Button } from "@/components/ui/button";
@@ -295,14 +296,74 @@ export function BusinessRegistrationForm({
   useEffect(() => {
     onStepChange?.(registered ? 3 : wizardStep - 1);
   }, [onStepChange, registered, wizardStep]);
-  const planServiceLimit =
-    selectedPlanCode === "profesyonel"
-      ? 12
-      : selectedPlanCode === "avantaj"
-        ? 5
-        : 2;
+  const effectivePlanCode = selectedPlanCode || "kobi";
 
-  const additionalServiceLimit = planServiceLimit - 1;
+  const [planCapacity, setPlanCapacity] = useState<{
+    code: string;
+    serviceLimit: number;
+  } | null>(null);
+
+  const [planLoading, setPlanLoading] = useState(true);
+  const [planError, setPlanError] = useState("");
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    setPlanLoading(true);
+    setPlanError("");
+    setPlanCapacity(null);
+
+    async function loadPlan() {
+      try {
+        const response = await fetch(
+          `${apiBaseUrl}/api/membership-plans`,
+          { cache: "no-store", signal: controller.signal }
+        );
+
+        if (!response.ok) throw new Error();
+
+        const data = await response.json();
+
+        if (!Array.isArray(data)) throw new Error();
+
+        const plan = data.find(item => item.code === effectivePlanCode);
+
+        if (!plan || !Number.isInteger(plan.serviceLimit) || plan.serviceLimit < 1) {
+          throw new Error();
+        }
+
+        if (!controller.signal.aborted) {
+          setPlanCapacity({
+            code: plan.code,
+            serviceLimit: plan.serviceLimit
+          });
+        }
+      } catch {
+        if (!controller.signal.aborted) {
+          setPlanError("Seçilen paketin güncel hizmet kapasitesi alınamadı.");
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setPlanLoading(false);
+        }
+      }
+    }
+
+    void loadPlan();
+
+    return () => controller.abort();
+  }, [effectivePlanCode]);
+
+  const planReady =
+    !planLoading &&
+    !planError &&
+    planCapacity?.code === effectivePlanCode;
+
+  const planServiceLimit = planReady
+    ? planCapacity!.serviceLimit
+    : 0;
+
+  const additionalServiceLimit = Math.max(0, planServiceLimit - 1);
 
   const allAdditionalSelections = [
     {
@@ -492,6 +553,16 @@ export function BusinessRegistrationForm({
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+
+    if (!planReady) {
+      setError("Güncel paket bilgileri doğrulanamadı.");
+      return;
+    }
+
+    if (abcSelection.categoryServiceIds.length > planServiceLimit) {
+      setError("Seçilen hizmet grubu sayısı paket hakkınızı aşıyor.");
+      return;
+    }
 
     if (typeof window !== "undefined") {
       if (selectedPlanCode) {
@@ -1165,6 +1236,11 @@ export function BusinessRegistrationForm({
     "h-11 w-full rounded-xl border border-input bg-background px-3 text-sm outline-none transition focus:ring-2 focus:ring-primary/15";
   if (wizardStep === 3) {
     const goNextFromStep3 = () => {
+      if (!planReady) {
+        setError("Güncel paket bilgileri doğrulanamadı.");
+        return;
+      }
+
       if (!citySlug || !districtSlug) {
         setError("İl ve ilçe alanlarını seçin.");
         return;
@@ -1249,12 +1325,13 @@ if (abcSelection.categoryServiceIds.length > planServiceLimit) {
 
         <div className="mt-4 rounded-2xl border border-orange-200 bg-white p-4">
           <h3 className="text-base font-bold">
-            Yeni hizmet kütüphanesi (A → B → C)
+            Verdiğiniz hizmetler
           </h3>
           <p className="mt-1 mb-4 text-sm text-slate-600">
             Hizmet gruplarınızı ve bu gruplarda yaptığınız işleri seçin.
           </p>
-          <CategoryABCSelector
+          {planReady ? (
+          <RegistrationServiceSelector
             value={abcSelection}
             onChange={setAbcSelection}
             serviceLimit={planServiceLimit}
@@ -1266,6 +1343,13 @@ if (abcSelection.categoryServiceIds.length > planServiceLimit) {
                   : 3
             }
           />
+          ) : (
+            <p role="status" className="text-sm text-slate-600">
+              {planLoading
+                ? "Paket hizmet kapasitesi yükleniyor..."
+                : planError || "Paket bilgileri doğrulanamadı."}
+            </p>
+          )}
         </div>
 
         {error ? (
@@ -1710,7 +1794,7 @@ if (abcSelection.categoryServiceIds.length > planServiceLimit) {
         type="submit"
         size="lg"
         className="mt-6 w-full"
-        disabled={submitting || catalogLoading}
+        disabled={submitting || catalogLoading || !planReady}
       >
         {submitting
           ? "Kayıt oluşturuluyor..."

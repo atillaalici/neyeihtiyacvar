@@ -35,7 +35,7 @@ export default function BusinessPhotoEditor({ file, onCancel, onSave }: Props) {
 
   useEffect(() => {
     let active = true;
-    const url = URL.createObjectURL(file);
+    const reader = new FileReader();
     const image = new Image();
     setReady(false);
     setError("");
@@ -49,11 +49,34 @@ export default function BusinessPhotoEditor({ file, onCancel, onSave }: Props) {
     image.onerror = () => {
       if (active) setError("Fotoğraf açılamadı.");
     };
-    image.src = url;
+    reader.onload = () => {
+      if (!active) return;
+
+      if (typeof reader.result !== "string") {
+        setError("Fotoğraf okunamadı.");
+        return;
+      }
+
+      image.src = reader.result;
+    };
+
+    reader.onerror = () => {
+      if (active) setError("Fotoğraf okunamadı.");
+    };
+
+    reader.readAsDataURL(file);
+
     return () => {
       active = false;
+      reader.onload = null;
+      reader.onerror = null;
+      image.onload = null;
+      image.onerror = null;
+
+      if (reader.readyState === FileReader.LOADING)
+        reader.abort();
+
       imageRef.current = null;
-      URL.revokeObjectURL(url);
     };
   }, [file]);
 
