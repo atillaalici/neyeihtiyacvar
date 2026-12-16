@@ -24,6 +24,17 @@ export default function BusinessPhotoEditor({ file, onCancel, onSave }: Props) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
+  const [previousFile, setPreviousFile] = useState(file);
+
+  if (previousFile !== file) {
+    setPreviousFile(file);
+    setReady(false);
+    setError("");
+    setZoom(1);
+    setPosition({ x: 0, y: 0 });
+  }
+
+
   const bounds = useCallback((value: number) => {
     const image = imageRef.current;
     if (!image) return { x: 0, y: 0 };
@@ -37,10 +48,6 @@ export default function BusinessPhotoEditor({ file, onCancel, onSave }: Props) {
     let active = true;
     const reader = new FileReader();
     const image = new Image();
-    setReady(false);
-    setError("");
-    setZoom(1);
-    setPosition({ x: 0, y: 0 });
     image.onload = () => {
       if (!active) return;
       imageRef.current = image;

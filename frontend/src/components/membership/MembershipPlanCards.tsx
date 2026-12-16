@@ -176,7 +176,11 @@ export function MembershipPlanCards({
     <>
           <div className={paymentMode
               ? "grid grid-cols-1 gap-3 sm:grid-cols-2"
-              : "mx-auto mt-8 grid max-w-6xl grid-cols-2 gap-2.5 md:grid-cols-3 md:items-stretch md:gap-4 xl:mt-12 xl:gap-6"}>
+              : visiblePlans.length === 1
+                ? "mx-auto mt-8 grid w-full max-w-[calc((72rem-3rem)/3)] grid-cols-1 gap-2.5 xl:mt-12"
+                : visiblePlans.length === 2
+                  ? "mx-auto mt-8 grid max-w-[47.5rem] grid-cols-2 gap-2.5 md:items-stretch md:gap-4 xl:mt-12 xl:gap-6"
+                  : "mx-auto mt-8 grid max-w-6xl grid-cols-2 gap-2.5 md:grid-cols-3 md:items-stretch md:gap-4 xl:mt-12 xl:gap-6"}>
             {visiblePlans.map((plan) => {
               const isProfessional = plan.code === "profesyonel";
               const isKobi = plan.code === "kobi";
@@ -186,7 +190,7 @@ export function MembershipPlanCards({
                   key={plan.id}
                   className={[
                     "relative flex min-h-full min-w-0 flex-col overflow-hidden rounded-[18px] border bg-card p-2.5 shadow-sm transition duration-300 hover:-translate-y-1 hover:shadow-xl sm:rounded-[22px] sm:p-4 xl:rounded-[24px] xl:p-5",
-                    isProfessional && !paymentMode ? "col-span-2 w-[calc(50%-0.3125rem)] justify-self-center md:col-span-1 md:w-auto md:justify-self-stretch" : "",
+                    isProfessional && !paymentMode && visiblePlans.length === 3 ? "col-span-2 w-[calc(50%-0.3125rem)] justify-self-center md:col-span-1 md:w-auto md:justify-self-stretch" : "",
                     plan.isRecommended
                       ? "border-orange-400 ring-2 ring-orange-200/70"
                       : "border-border",

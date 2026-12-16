@@ -157,6 +157,9 @@ public sealed class EmailOutboxWorker(
                 StringComparison.OrdinalIgnoreCase) &&
             (email.EventType switch
             {
+                "membership_order_expired" =>
+                    recipient.EmailVerifiedAtUtc.HasValue,
+
                 "payment_reported" =>
                     (recipient.IsAdmin ||
                      recipient.Role == UserRole.Admin) &&

@@ -664,7 +664,7 @@ public static class ProviderPanelEndpoints
                 .ToArray();
 
             var serviceLimit = membership?.ServiceLimitSnapshot ?? 0;
-            int? workLimit = NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipWorkLimitService.GetLimit(membership?.Plan?.Code, serviceLimit);
+            int? workLimit = NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipWorkLimitService.GetSnapshotLimit(membership?.FeaturesSnapshotJson, membership?.Plan?.Code, serviceLimit);
 
             return Results.Ok(new
             {
@@ -718,7 +718,7 @@ public static class ProviderPanelEndpoints
                 });
 
             var serviceLimit = membership.ServiceLimitSnapshot;
-            int? workLimit = NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipWorkLimitService.GetLimit(membership?.Plan?.Code, serviceLimit);
+            int? workLimit = NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipWorkLimitService.GetSnapshotLimit(membership?.FeaturesSnapshotJson, membership?.Plan?.Code, serviceLimit);
 
             var slots = request.Slots;
 

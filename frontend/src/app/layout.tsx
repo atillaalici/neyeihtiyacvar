@@ -109,7 +109,7 @@ export default function RootLayout({
         >
           {JSON.stringify(websiteJsonLd)}
         </Script>
-              <Analytics />
+        {process.env.VERCEL === "1" && <Analytics />}
       </body>
     </html>
   );

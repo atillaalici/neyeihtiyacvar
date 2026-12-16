@@ -1,7 +1,7 @@
 "use client";
 
 import { RegistrationProgress } from "@/components/auth/RegistrationProgress";
-import { Suspense, useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   BadgePercent,
@@ -110,7 +110,20 @@ type BankTransferOrder = {
   };
 };
 
-function normalizeTransferOrder(data: any): BankTransferOrder {
+type BankTransferOrderResponse = Omit<BankTransferOrder, "bankAccount"> & {
+  bankAccount: {
+    bankName?: string;
+    BankName?: string;
+    accountHolder?: string;
+    AccountHolder?: string;
+    iban?: string;
+    Iban?: string;
+    description?: string;
+    Description?: string;
+  } | null;
+};
+
+function normalizeTransferOrder(data: BankTransferOrderResponse): BankTransferOrder {
   const bank = data.bankAccount;
 
   if (!data.orderId || !bank ||
@@ -293,12 +306,33 @@ function MembershipPaymentContent() {
   const [campaignError, setCampaignError] = useState("");
   const [promoCode, setPromoCode] = useState("");
   const [promoApplying, setPromoApplying] = useState(false);
+  const promoRequestRef = useRef<AbortController | null>(null);
   const [promoResult, setPromoResult] =
     useState<PromotionValidationResult | null>(null);
   const [promoError, setPromoError] = useState("");
   const [paymentMessage, setPaymentMessage] = useState("");
   const [transferOrder, setTransferOrder] =
     useState<BankTransferOrder | null>(null);
+  const [currentTime, setCurrentTime] = useState(0);
+
+  const transferExpired = Boolean(
+    transferOrder &&
+    transferOrder.paymentStatus !== "reported" &&
+    (transferOrder.status === "expired" ||
+      (transferOrder.expiresAtUtc &&
+        Date.parse(transferOrder.expiresAtUtc) <= currentTime))
+  );
+
+  useEffect(() => {
+    if (!transferOrder?.expiresAtUtc) return;
+
+    const timer = window.setInterval(() => {
+      setCurrentTime(Date.now());
+    }, 1000);
+
+    return () => window.clearInterval(timer);
+  }, [transferOrder?.expiresAtUtc]);
+
   const [transferOpen, setTransferOpen] = useState(false);
   const [transferBusy, setTransferBusy] = useState(false);
   const [transferLoading, setTransferLoading] = useState(true);
@@ -401,13 +435,33 @@ function MembershipPaymentContent() {
     return "kobi";
   }, [searchParams]);
 
-  useEffect(() => {
+  const paymentContext = JSON.stringify([
+    isUpgradeMode,
+    isRenewalMode,
+    targetPlanId,
+    planCode,
+  ]);
+
+  const [previousPaymentContext, setPreviousPaymentContext] =
+    useState(paymentContext);
+
+  if (previousPaymentContext !== paymentContext) {
+    setPreviousPaymentContext(paymentContext);
+    setPromoApplying(false);
     setPromoCode("");
     setPromoResult(null);
     setPromoError("");
     setLegalAccepted(false);
+  }
+
+  useLayoutEffect(() => {
     sessionStorage.removeItem("neyeihtiyacvar.appliedPromotion");
-  }, [isUpgradeMode, isRenewalMode, targetPlanId, planCode]);
+
+    return () => {
+      promoRequestRef.current?.abort();
+      promoRequestRef.current = null;
+    };
+  }, [paymentContext]);
 
   const [livePlans, setLivePlans] = useState<MembershipPlanPrice[]>([]);
   const [plansLoading, setPlansLoading] = useState(true);
@@ -664,6 +718,9 @@ function MembershipPaymentContent() {
       return;
     }
 
+    promoRequestRef.current?.abort();
+    const controller = new AbortController();
+    promoRequestRef.current = controller;
     setPromoApplying(true);
 
     try {
@@ -682,6 +739,7 @@ function MembershipPaymentContent() {
             : `${apiBaseUrl}/api/promotions/validate`,
         {
           method: "POST",
+          signal: controller.signal,
           headers: {
             "Content-Type": "application/json",
             ...(isExistingMembershipMode ? { Authorization: `Bearer ${token}` } : {}),
@@ -695,6 +753,9 @@ function MembershipPaymentContent() {
       );
 
       const data = await response.json();
+
+      if (controller.signal.aborted ||
+          promoRequestRef.current !== controller) return;
 
       if (!response.ok) {
         setPromoError(
@@ -733,11 +794,17 @@ function MembershipPaymentContent() {
         }),
       );
     } catch {
+      if (controller.signal.aborted ||
+          promoRequestRef.current !== controller) return;
+
       setPromoError(
         "Promosyon kodu kontrol edilirken sunucuya bağlanılamadı.",
       );
     } finally {
-      setPromoApplying(false);
+      if (promoRequestRef.current === controller) {
+        promoRequestRef.current = null;
+        setPromoApplying(false);
+      }
     }
   }
 
@@ -1222,7 +1289,14 @@ function MembershipPaymentContent() {
 
   async function reportTransferPayment() {
     if (!transferOrder || transferBusy ||
+        transferOrder.status === "expired" ||
         transferOrder.paymentStatus !== "awaiting_transfer") return;
+
+    if (transferOrder.expiresAtUtc &&
+        Date.parse(transferOrder.expiresAtUtc) <= Date.now()) {
+      setCurrentTime(Date.now());
+      return;
+    }
 
     const token = getAccessToken();
 
@@ -1234,6 +1308,12 @@ function MembershipPaymentContent() {
     if (!window.confirm(
       "Havale/EFT işlemini gerçekleştirdiniz mi?"
     )) return;
+
+    if (transferOrder.expiresAtUtc &&
+        Date.parse(transferOrder.expiresAtUtc) <= Date.now()) {
+      setCurrentTime(Date.now());
+      return;
+    }
 
     setTransferBusy(true);
     setTransferError("");
@@ -2170,7 +2250,9 @@ function MembershipPaymentContent() {
           <div className="max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl sm:p-6">
             <div className="flex items-center justify-between gap-3">
               <h2 id="transfer-title" className="font-display text-xl font-black">
-                Havale / EFT ile Ödeme
+                {transferExpired
+                  ? "Ödeme Süreniz Doldu"
+                  : "Havale / EFT ile Ödeme"}
               </h2>
 
               <button
@@ -2189,6 +2271,7 @@ function MembershipPaymentContent() {
               </button>
             </div>
 
+            {!transferExpired && (
             <div className="mt-4 rounded-xl bg-orange-50 p-4 text-center">
               <p className="text-sm text-slate-600">Ödenecek tutar</p>
               <p className="mt-1 text-3xl font-black text-orange-600">
@@ -2198,6 +2281,8 @@ function MembershipPaymentContent() {
                 })}
               </p>
             </div>
+
+            )}
 
             {transferOrder.paymentStatus === "reported" ? (
               <div className="mt-4 rounded-xl border border-green-200 bg-green-50 p-4">
@@ -2220,6 +2305,41 @@ function MembershipPaymentContent() {
                   className="mt-4 w-full rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-orange-700"
                 >
                   Ana Sayfaya Dön
+                </button>
+              </div>
+            ) : transferExpired ? (
+              <div className="mt-4 rounded-xl border border-red-200 bg-red-50 p-4">
+                <h3 className="font-bold text-red-800">
+                  Ödeme süreniz sona erdi.
+                </h3>
+
+                <p className="mt-2 text-sm leading-6 text-red-800">
+                  72 saat içerisinde ödeme bildiriminiz alınmadığından
+                  üyelik siparişinizin ödeme süresi sona ermiştir.
+                  Lütfen bu sipariş için yeni bir ödeme yapmayınız.
+                </p>
+
+                <p className="mt-3 text-sm leading-6 text-slate-700">
+                  Daha önce ödeme yaptıysanız ancak bildirimde
+                  bulunamadıysanız destek ekibimizle iletişime geçiniz.
+                </p>
+
+                <button
+                  type="button"
+                  disabled={transferBusy}
+                  onClick={() => window.location.reload()}
+                  className="mt-4 w-full rounded-xl bg-orange-600 px-5 py-3 text-sm font-bold text-white disabled:opacity-60"
+                >
+                  Sipariş Durumunu Yenile
+                </button>
+
+                <button
+                  type="button"
+                  disabled={transferBusy}
+                  onClick={() => router.push("/iletisim")}
+                  className="mt-2 w-full rounded-xl border border-slate-300 bg-white px-5 py-3 text-sm font-bold text-slate-700 disabled:opacity-60"
+                >
+                  Destek Ekibine Ulaş
                 </button>
               </div>
             ) : (
@@ -2265,14 +2385,6 @@ function MembershipPaymentContent() {
                     Son ödeme zamanı: {new Date(
                       transferOrder.expiresAtUtc
                     ).toLocaleString("tr-TR")}
-                  </p>
-                )}
-
-                {transferOrder.expiresAtUtc &&
-                  Date.parse(transferOrder.expiresAtUtc) <= Date.now() && (
-                  <p className="mt-3 text-sm font-semibold text-red-700">
-                    Ödeme süresi dolmuştur. Yeni transfer yapmayınız.
-                    Daha önce ödeme yaptıysanız bildiriminizi gönderiniz.
                   </p>
                 )}
 

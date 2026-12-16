@@ -394,8 +394,7 @@ public static class AdminBusinessCreationEndpoints
         AdminAbcServiceSlotRequest[] slots)
     {
         var serviceLimit = plan.ServiceLimit;
-        var workLimit = MembershipWorkLimitService.GetLimit(
-            plan.Code, serviceLimit);
+        var workLimit = plan.WorkLimit;
 
         if (slots is null ||
             slots.Length == 0 ||

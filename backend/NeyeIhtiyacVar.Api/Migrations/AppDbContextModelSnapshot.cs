@@ -1004,7 +1004,7 @@ namespace NeyeIhtiyacVar.Api.Migrations
 
                     b.ToTable("EmailOutbox", t =>
                         {
-                            t.HasCheckConstraint("CK_EmailOutbox_EventReference", "(\"EventType\" = 'job_opportunity' AND \"NeedRequestId\" IS NOT NULL AND \"MembershipOrderId\" IS NULL AND \"ProviderId\" IS NULL AND \"ProviderMembershipId\" IS NULL AND \"MembershipExpiresAtSnapshot\" IS NULL)\nOR\n(\"EventType\" = 'payment_reported' AND \"MembershipOrderId\" IS NOT NULL AND \"NeedRequestId\" IS NULL AND \"ProviderId\" IS NULL AND \"ProviderMembershipId\" IS NULL AND \"MembershipExpiresAtSnapshot\" IS NULL)\nOR\n(\"EventType\" = 'provider_welcome' AND \"ProviderId\" IS NOT NULL AND \"NeedRequestId\" IS NULL AND \"MembershipOrderId\" IS NULL AND \"ProviderMembershipId\" IS NULL AND \"MembershipExpiresAtSnapshot\" IS NULL)\nOR\n(\"EventType\" IN ('membership_reminder_15', 'membership_reminder_7', 'membership_reminder_1') AND \"ProviderMembershipId\" IS NOT NULL AND \"MembershipExpiresAtSnapshot\" IS NOT NULL AND \"NeedRequestId\" IS NULL AND \"MembershipOrderId\" IS NULL AND \"ProviderId\" IS NULL)");
+                            t.HasCheckConstraint("CK_EmailOutbox_EventReference", "(\"EventType\" = 'job_opportunity' AND \"NeedRequestId\" IS NOT NULL AND \"MembershipOrderId\" IS NULL AND \"ProviderId\" IS NULL AND \"ProviderMembershipId\" IS NULL AND \"MembershipExpiresAtSnapshot\" IS NULL)\nOR\n(\"EventType\" IN ('payment_reported', 'membership_order_expired') AND \"MembershipOrderId\" IS NOT NULL AND \"NeedRequestId\" IS NULL AND \"ProviderId\" IS NULL AND \"ProviderMembershipId\" IS NULL AND \"MembershipExpiresAtSnapshot\" IS NULL)\nOR\n(\"EventType\" = 'provider_welcome' AND \"ProviderId\" IS NOT NULL AND \"NeedRequestId\" IS NULL AND \"MembershipOrderId\" IS NULL AND \"ProviderMembershipId\" IS NULL AND \"MembershipExpiresAtSnapshot\" IS NULL)\nOR\n(\"EventType\" IN ('membership_reminder_15', 'membership_reminder_7', 'membership_reminder_1') AND \"ProviderMembershipId\" IS NOT NULL AND \"MembershipExpiresAtSnapshot\" IS NOT NULL AND \"NeedRequestId\" IS NULL AND \"MembershipOrderId\" IS NULL AND \"ProviderId\" IS NULL)");
                         });
                 });
 
@@ -1573,6 +1573,9 @@ namespace NeyeIhtiyacVar.Api.Migrations
 
                     b.Property<bool>("VideoEnabled")
                         .HasColumnType("boolean");
+
+                    b.Property<int?>("WorkLimit")
+                        .HasColumnType("integer");
 
                     b.HasKey("Id");
 

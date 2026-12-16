@@ -17,6 +17,7 @@ builder.Services.AddHttpClient();
 builder.Services.AddHttpClient<IEmailSender, ResendEmailSender>();
 builder.Services.AddHttpClient<IAdminWebPushSender, AdminWebPushSender>();
 builder.Services.AddHostedService<EmailOutboxWorker>();
+builder.Services.AddHostedService<NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipOrderExpiryWorker>();
 builder.Services.AddHostedService<NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipPeriodWorker>();
 builder.Services.AddHostedService<NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipReminderWorker>();
 builder.Services.AddHostedService<AdminApplicationEmailOutboxWorker>();

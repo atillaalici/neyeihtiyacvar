@@ -1,3 +1,4 @@
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 using System.Data;
 using System.Globalization;
 using System.Net.Mail;
@@ -77,13 +78,24 @@ public static class BusinessRegistrationEndpoints
                     message = "Hizmet seçimlerinde tekrarlanan kayıtlar bulunuyor."
                 });
 
-            var abcLimits = request.PlanCode?.Trim().ToLowerInvariant() switch
-            {
-                "profesyonel" => (GroupLimit: 12, WorkLimit: (int?)null),
-                "avantaj" => (GroupLimit: 5, WorkLimit: (int?)5),
-                "kobi" => (GroupLimit: 2, WorkLimit: (int?)3),
-                _ => (GroupLimit: 2, WorkLimit: (int?)3)
-            };
+            var abcPlanCode = string.IsNullOrWhiteSpace(request.PlanCode)
+                ? "kobi"
+                : request.PlanCode.Trim().ToLowerInvariant();
+
+            var abcPlan = await dbContext.MembershipPlans
+                .AsNoTracking()
+                .FirstOrDefaultAsync(x =>
+                    x.Code == abcPlanCode && x.IsActive);
+
+            if (abcPlan is null)
+                return Results.BadRequest(new
+                {
+                    message = "Geçerli bir üyelik paketi seçin."
+                });
+
+            var abcLimits = (
+                GroupLimit: abcPlan.ServiceLimit,
+                WorkLimit: abcPlan.WorkLimit);
 
             if (abcGroupIds.Length > abcLimits.GroupLimit)
                 return Results.BadRequest(new
@@ -347,18 +359,17 @@ public static class BusinessRegistrationEndpoints
 
             var expiryNow = DateTime.UtcNow;
 
-            await dbContext.MembershipOrders
-                .Where(x => x.UserId == userId &&
-                            x.Status == "pending" &&
-                            (x.PaymentStatus == "not_started" ||
-                             x.PaymentStatus == "awaiting_transfer") &&
-                            x.PaymentReportedAtUtc == null &&
-                            x.PaymentReference == null &&
-                            x.ExpiresAtUtc != null &&
-                            x.ExpiresAtUtc <= expiryNow)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(x => x.Status, "expired")
-                    .SetProperty(x => x.UpdatedAtUtc, expiryNow));
+            var expiredOrderIds = await MembershipOrderExpiryService
+                .EligibleOrders(dbContext, expiryNow)
+                .Where(x => x.UserId == userId)
+                .Select(x => x.Id)
+                .ToListAsync();
+
+            foreach (var expiredOrderId in expiredOrderIds)
+            {
+                await MembershipOrderExpiryService.ExpireAsync(
+                    dbContext, expiredOrderId, expiryNow);
+            }
 
             if (await dbContext.MembershipOrders.AsNoTracking()
                 .AnyAsync(x => x.UserId == userId &&
@@ -569,7 +580,7 @@ public static class BusinessRegistrationEndpoints
 
                 // Her B grubunun kendi C secim limiti vardir.
                 // Profesyonel pakette C secimi sinirsizdir.
-                int? workLimit = NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipWorkLimitService.GetLimit(plan.Code);
+                int? workLimit = plan.WorkLimit;
 
                 var workCounts = await dbContext.CategoryLibraryWorks
                     .AsNoTracking()

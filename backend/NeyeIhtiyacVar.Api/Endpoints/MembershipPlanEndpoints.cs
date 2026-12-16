@@ -41,6 +41,7 @@ public static class MembershipPlanEndpoints
                     x.CampaignEndsAtUtc,
                     monthlyEquivalent = Math.Round(pricing.EffectiveAnnualPrice / 12m, 2),
                     x.ServiceLimit,
+                    x.WorkLimit,
                     x.IsRecommended,
                     features = new
                     {

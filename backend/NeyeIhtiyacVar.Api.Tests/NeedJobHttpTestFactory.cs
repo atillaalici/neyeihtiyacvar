@@ -32,6 +32,9 @@ public sealed class NeedJobHttpTestFactory : WebApplicationFactory<Program>
                     ["ConnectionStrings:DefaultConnection"] =
                         TestConnectionString,
                     ["EmailOutbox:Enabled"] = "false",
+                    ["MembershipOrderExpiry:Enabled"] = "false",
+                    ["MembershipPeriod:Enabled"] = "false",
+                    ["MembershipReminder:Enabled"] = "false",
                     ["AdminApplicationEmailOutbox:Enabled"] = "false",
                     ["AdminApplicationPushOutbox:Enabled"] = "false",
                     ["Jwt:Key"] =

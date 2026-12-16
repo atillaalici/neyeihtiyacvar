@@ -108,8 +108,6 @@ export default function DashboardOverview({
     let active = true;
     const controller = new AbortController();
 
-    setError("");
-
     async function load() {
       try {
         const response = await adminFetch(
@@ -151,7 +149,10 @@ export default function DashboardOverview({
         <button
           type="button"
           className="ml-4 font-semibold underline"
-          onClick={() => setRetry((value) => value + 1)}
+          onClick={() => {
+            setError("");
+            setRetry((value) => value + 1);
+          }}
         >
           Tekrar Dene
         </button>

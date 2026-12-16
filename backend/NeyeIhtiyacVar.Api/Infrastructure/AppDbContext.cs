@@ -289,7 +289,7 @@ public sealed class AppDbContext(DbContextOptions<AppDbContext> options)
                 """
                 ("EventType" = 'job_opportunity' AND "NeedRequestId" IS NOT NULL AND "MembershipOrderId" IS NULL AND "ProviderId" IS NULL AND "ProviderMembershipId" IS NULL AND "MembershipExpiresAtSnapshot" IS NULL)
                 OR
-                ("EventType" = 'payment_reported' AND "MembershipOrderId" IS NOT NULL AND "NeedRequestId" IS NULL AND "ProviderId" IS NULL AND "ProviderMembershipId" IS NULL AND "MembershipExpiresAtSnapshot" IS NULL)
+                ("EventType" IN ('payment_reported', 'membership_order_expired') AND "MembershipOrderId" IS NOT NULL AND "NeedRequestId" IS NULL AND "ProviderId" IS NULL AND "ProviderMembershipId" IS NULL AND "MembershipExpiresAtSnapshot" IS NULL)
                 OR
                 ("EventType" = 'provider_welcome' AND "ProviderId" IS NOT NULL AND "NeedRequestId" IS NULL AND "MembershipOrderId" IS NULL AND "ProviderMembershipId" IS NULL AND "MembershipExpiresAtSnapshot" IS NULL)
                 OR

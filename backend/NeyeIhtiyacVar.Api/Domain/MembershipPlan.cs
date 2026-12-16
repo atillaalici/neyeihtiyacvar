@@ -25,6 +25,8 @@ public sealed class MembershipPlan
 
     public int ServiceLimit { get; set; }
 
+    public int? WorkLimit { get; set; }
+
     public bool IsRecommended { get; set; }
 
     public int SortOrder { get; set; }

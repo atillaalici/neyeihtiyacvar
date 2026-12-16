@@ -301,17 +301,24 @@ export function BusinessRegistrationForm({
   const [planCapacity, setPlanCapacity] = useState<{
     code: string;
     serviceLimit: number;
+    workLimit: number | null;
   } | null>(null);
 
   const [planLoading, setPlanLoading] = useState(true);
   const [planError, setPlanError] = useState("");
 
-  useEffect(() => {
-    const controller = new AbortController();
+  const [previousPlanCode, setPreviousPlanCode] =
+    useState(effectivePlanCode);
 
+  if (previousPlanCode !== effectivePlanCode) {
+    setPreviousPlanCode(effectivePlanCode);
     setPlanLoading(true);
     setPlanError("");
     setPlanCapacity(null);
+  }
+
+  useEffect(() => {
+    const controller = new AbortController();
 
     async function loadPlan() {
       try {
@@ -328,14 +335,21 @@ export function BusinessRegistrationForm({
 
         const plan = data.find(item => item.code === effectivePlanCode);
 
-        if (!plan || !Number.isInteger(plan.serviceLimit) || plan.serviceLimit < 1) {
+        if (
+          !plan ||
+          !Number.isInteger(plan.serviceLimit) ||
+          plan.serviceLimit < 1 ||
+          (plan.workLimit !== null &&
+            (!Number.isInteger(plan.workLimit) || plan.workLimit < 1))
+        ) {
           throw new Error();
         }
 
         if (!controller.signal.aborted) {
           setPlanCapacity({
             code: plan.code,
-            serviceLimit: plan.serviceLimit
+            serviceLimit: plan.serviceLimit,
+            workLimit: plan.workLimit
           });
         }
       } catch {
@@ -1335,13 +1349,7 @@ if (abcSelection.categoryServiceIds.length > planServiceLimit) {
             value={abcSelection}
             onChange={setAbcSelection}
             serviceLimit={planServiceLimit}
-            workLimit={
-              selectedPlanCode === "profesyonel"
-                ? null
-                : selectedPlanCode === "avantaj"
-                  ? 5
-                  : 3
-            }
+            workLimit={planCapacity!.workLimit}
           />
           ) : (
             <p role="status" className="text-sm text-slate-600">

@@ -1,3 +1,4 @@
+import { connection } from "next/server";
 import type { MetadataRoute } from "next";
 import { getSeoCatalog, getSeoProviders } from "@/lib/catalog-seo";
 import { resolveServiceSlug, servicePath, toServiceSlug } from "@/lib/service-urls";
@@ -6,6 +7,7 @@ import { siteUrl } from "@/lib/seo";
 export const revalidate = 900;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  await connection();
   const [categories, providers] = await Promise.all([getSeoCatalog(), getSeoProviders()]);
   const staticPaths = ["", "/hizmetler", "/kategoriler", "/nasil-calisir",
     "/hakkimizda", "/iletisim", "/uyelik", "/sozlesmeler"];

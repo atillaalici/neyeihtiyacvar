@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { adminFetch } from "@/lib/admin-api";
 import { apiBaseUrl } from "@/lib/api";
@@ -25,6 +25,7 @@ type Plan = Record<FeatureKey, boolean> & {
   description: string;
   annualPrice: number;
   serviceLimit: number;
+  workLimit: number | null;
   isRecommended: boolean;
   isActive: boolean;
   campaignEnabled: boolean;
@@ -79,28 +80,33 @@ export default function MembershipPlanSettings() {
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError("");
-
-    try {
-      const data = await request();
-
-      if (!Array.isArray(data?.plans)) {
-        throw new Error("Paket bilgileri alınamadı.");
-      }
-
-      setPlans(data.plans);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Paketler yüklenemedi.");
-    } finally {
-      setLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
-    void load();
-  }, [load]);
+    let active = true;
+    const controller = new AbortController();
+
+    request("", { signal: controller.signal })
+      .then(data => {
+        if (!active) return;
+
+        if (!Array.isArray(data?.plans)) {
+          throw new Error("Paket bilgileri alınamadı.");
+        }
+
+        setPlans(data.plans);
+      })
+      .catch(err => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Paketler yüklenemedi.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, []);
 
   function update<K extends keyof Plan>(
     id: string,
@@ -123,6 +129,10 @@ export default function MembershipPlanSettings() {
       plan.annualPrice <= 0 ||
       !Number.isInteger(plan.serviceLimit) ||
       plan.serviceLimit <= 0 ||
+      (plan.workLimit !== null &&
+        (!Number.isInteger(plan.workLimit) ||
+          plan.workLimit <= 0 ||
+          plan.workLimit > 2147483647)) ||
       !Number.isFinite(plan.campaignDiscountPercent) ||
       plan.campaignDiscountPercent < 0 ||
       plan.campaignDiscountPercent >= 100
@@ -156,6 +166,7 @@ export default function MembershipPlanSettings() {
           description: plan.description,
           annualPrice: plan.annualPrice,
           serviceLimit: plan.serviceLimit,
+          workLimit: plan.workLimit,
           isRecommended: plan.isRecommended,
           isActive: plan.isActive,
           campaignEnabled: plan.campaignEnabled,
@@ -292,6 +303,46 @@ export default function MembershipPlanSettings() {
                       onChange={e => update(plan.id, "serviceLimit", Number(e.target.value))}
                     />
                   </label>
+
+                  <label className="block space-y-1 text-sm">
+                    <span>Hizmet başına C kategorisi seçim hakkı</span>
+                    <input
+                      className={inputClass}
+                      type="number"
+                      required={plan.workLimit !== null}
+                      disabled={plan.workLimit === null}
+                      min="1"
+                      max="2147483647"
+                      step="1"
+                      placeholder="Sınırsız"
+                      value={plan.workLimit ?? ""}
+                      onChange={e => update(plan.id, "workLimit", Number(e.target.value))}
+                    />
+                  </label>
+
+                  <label className="flex items-center gap-2 text-sm">
+                    <input
+                      type="checkbox"
+                      checked={plan.workLimit === null}
+                      onChange={e => update(
+                        plan.id,
+                        "workLimit",
+                        e.target.checked ? null : 1
+                      )}
+                    />
+                    Sınırsız C kategorisi
+                  </label>
+
+                  <div className="rounded-xl border border-border bg-muted/30 p-3 text-sm">
+                    <div className="flex justify-between gap-2">
+                      <span>Toplam C kategorisi kapasitesi</span>
+                      <strong>
+                        {plan.workLimit === null
+                          ? "Sınırsız"
+                          : plan.serviceLimit * plan.workLimit}
+                      </strong>
+                    </div>
+                  </div>
 
                   <div className="space-y-3 border-t border-border pt-4">
                     <h4 className="font-bold">Kampanya Ayarları</h4>

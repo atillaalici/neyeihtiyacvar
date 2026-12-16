@@ -187,8 +187,77 @@ export default function AdminAccountingPage() {
   }, []);
 
   useEffect(() => {
-    void loadAll();
-  }, [loadAll]);
+    let active = true;
+    const controller = new AbortController();
+    const options = { signal: controller.signal };
+
+    Promise.all([
+      request("/payments", options),
+      request("/invoices", options),
+      request("/bank-account", options),
+      request("/invoice-settings", options),
+    ])
+      .then(([p, i, b, f]) => {
+        if (!active) return;
+
+        setPayments(p.payments);
+        setInvoices(i.invoices);
+        setBank(b.account || emptyBank);
+        setInvoiceSettings(f.settings || emptyInvoiceSettings);
+        setSettingsLoaded(true);
+      })
+      .catch(err => {
+        if (!active) return;
+        setError(err instanceof Error ? err.message : "Kayıtlar alınamadı.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, []);
+
+  useEffect(() => {
+    if (tab !== "payments" || loading || busy || selectedPayment) return;
+
+    let active = true;
+    let refreshing = false;
+    const controller = new AbortController();
+
+    async function refreshPayments() {
+      if (!active || refreshing || document.hidden) return;
+
+      refreshing = true;
+
+      try {
+        const data = await request("/payments", {
+          signal: controller.signal,
+          cache: "no-store",
+        });
+
+        if (active && Array.isArray(data?.payments)) {
+          setPayments(data.payments);
+        }
+      } catch {
+        // Gecici baglanti hatasinda mevcut listeyi koru.
+      } finally {
+        refreshing = false;
+      }
+    }
+
+    const timer = window.setInterval(() => {
+      void refreshPayments();
+    }, 30_000);
+
+    return () => {
+      active = false;
+      window.clearInterval(timer);
+      controller.abort();
+    };
+  }, [tab, loading, busy, selectedPayment]);
 
   async function runAction(action: () => Promise<void>, success: string) {
     setBusy(true);

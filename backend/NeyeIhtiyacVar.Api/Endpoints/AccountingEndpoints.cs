@@ -33,6 +33,7 @@ public static class AccountingEndpoints
                     plan.Description,
                     plan.AnnualPrice,
                     plan.ServiceLimit,
+                    plan.WorkLimit,
                     plan.IsRecommended,
                     plan.SortOrder,
                     plan.IsActive,
@@ -71,7 +72,8 @@ public static class AccountingEndpoints
                 request.AnnualPrice <= 0 ||
                 request.AnnualPrice > 9999999999.99m ||
                 decimal.Round(request.AnnualPrice, 2) != request.AnnualPrice ||
-                request.ServiceLimit <= 0)
+                request.ServiceLimit <= 0 ||
+                request.WorkLimit is <= 0)
                 return Results.BadRequest(new
                 {
                     message = "Paket adı, fiyatı veya hizmet hakkı geçersiz."
@@ -156,6 +158,7 @@ public static class AccountingEndpoints
             plan.Description = description;
             plan.AnnualPrice = request.AnnualPrice;
             plan.ServiceLimit = request.ServiceLimit;
+            plan.WorkLimit = request.WorkLimit;
             plan.IsRecommended = request.IsRecommended;
             plan.IsActive = request.IsActive;
             plan.CampaignEnabled = request.CampaignEnabled;
@@ -245,7 +248,8 @@ public static class AccountingEndpoints
         {
             var payments = await db.MembershipOrders
                 .AsNoTracking()
-                .Where(x => x.PaymentProvider == "bank_transfer")
+                .Where(x => x.PaymentProvider == "bank_transfer" &&
+                            x.Status != "expired")
                 .OrderByDescending(x => x.CreatedAtUtc)
                 .Select(x => new
                 {

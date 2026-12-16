@@ -111,10 +111,6 @@ export default function MembershipPanelPage() {
     if (!membership) return;
 
     const controller = new AbortController();
-    setRenewalLoading(true);
-    setRenewalError("");
-    setRenewal(null);
-
     async function loadRenewal() {
       try {
         const response = await fetch(
@@ -154,9 +150,6 @@ export default function MembershipPanelPage() {
 
     const controller = new AbortController();
     const token = getAccessToken();
-
-    setUpgradeLoading(true);
-    setUpgradeError("");
 
     async function loadUpgrades() {
       try {
@@ -241,7 +234,14 @@ export default function MembershipPanelPage() {
 
         if (membershipResponse.ok) {
           const data = (await membershipResponse.json()) as MembershipSummary;
-          if (active && data?.currentPlan) setMembership(data);
+          if (active && data?.currentPlan) {
+            setRenewalLoading(true);
+            setRenewalError("");
+            setRenewal(null);
+            setUpgradeLoading(true);
+            setUpgradeError("");
+            setMembership(data);
+          }
         } else if (membershipResponse.status !== 404) {
           setError("Üyelik bilgileri alınamadı. Lütfen tekrar deneyin.");
         }

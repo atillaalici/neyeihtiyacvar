@@ -5,6 +5,7 @@ public sealed record SaveMembershipPlanRequest(
     string Description,
     decimal AnnualPrice,
     int ServiceLimit,
+    [property: System.Text.Json.Serialization.JsonRequired] int? WorkLimit,
     bool IsRecommended,
     bool IsActive,
     bool CampaignEnabled,

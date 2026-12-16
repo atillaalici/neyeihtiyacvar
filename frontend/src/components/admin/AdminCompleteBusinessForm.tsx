@@ -23,6 +23,7 @@ type MembershipPlan = {
   annualPrice: number;
   effectiveAnnualPrice: number;
   serviceLimit: number;
+  workLimit: number | null;
   features: {
     mapVisibility: boolean;
     photoEnabled: boolean;
@@ -92,20 +93,24 @@ function Field({
 }
 
 function PhotoPreview({ file }: { file: File }) {
-  const [url, setUrl] = useState("");
+  const previewRef = useRef<HTMLImageElement>(null);
 
   useEffect(() => {
+    const image = previewRef.current;
+    if (!image) return;
+
     const objectUrl = URL.createObjectURL(file);
-    setUrl(objectUrl);
+    image.src = objectUrl;
 
-    return () => URL.revokeObjectURL(objectUrl);
+    return () => {
+      image.removeAttribute("src");
+      URL.revokeObjectURL(objectUrl);
+    };
   }, [file]);
-
-  if (!url) return null;
 
   return (
     <img
-      src={url}
+      ref={previewRef}
       alt="İşletme fotoğrafı önizlemesi"
       className="mb-3 aspect-[3/2] w-full rounded-md object-cover"
     />
@@ -174,9 +179,9 @@ export function AdminCompleteBusinessForm() {
     d => d.slug === districtSlug
   );
 
-  const workLimit =
-    selectedPlan?.code === "profesyonel" ? null :
-    selectedPlan?.code === "avantaj" ? 5 : 3;
+  const workLimit = selectedPlan
+    ? selectedPlan.workLimit
+    : 0;
 
   useEffect(() => {
     const controller = new AbortController();
@@ -208,6 +213,16 @@ export function AdminCompleteBusinessForm() {
             !Array.isArray(cityData) ||
             !Array.isArray(catalogData))
           throw new Error("Form verileri geçersiz.");
+
+        if (planData.some(plan =>
+          !plan ||
+          !Number.isInteger(plan.serviceLimit) ||
+          plan.serviceLimit < 1 ||
+          (plan.workLimit !== null &&
+            (!Number.isInteger(plan.workLimit) ||
+              plan.workLimit < 1 ||
+              plan.workLimit > 2147483647))))
+          throw new Error("Paket hizmet kapasitesi geçersiz.");
 
         if (!controller.signal.aborted) {
           setPlans(planData);
@@ -523,9 +538,9 @@ export function AdminCompleteBusinessForm() {
                 </p>
 
                 <p className="mt-1 text-sm text-slate-600">
-                  {plan.code === "profesyonel"
+                  {plan.workLimit === null
                     ? "Grup başına sınırsız iş"
-                    : `Grup başına ${plan.code === "avantaj" ? 5 : 3} iş`}
+                    : `Grup başına ${plan.workLimit} iş`}
                 </p>
 
                 <div className="mt-4 space-y-2 text-sm">

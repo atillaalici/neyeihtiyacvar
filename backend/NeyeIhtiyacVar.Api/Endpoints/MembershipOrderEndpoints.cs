@@ -1,3 +1,4 @@
+using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 using NeyeIhtiyacVar.Api.Infrastructure.Email;
 using System.Security.Claims;
 using System.Text.Json;
@@ -76,19 +77,17 @@ public static class MembershipOrderEndpoints
             // siparişleri kapat. Ödeme referanslı siparişleri koru.
             var expiryNow = DateTime.UtcNow;
 
-            await db.MembershipOrders
-                .Where(x =>
-                    x.UserId == userId &&
-                    x.Status == "pending" &&
-                    (x.PaymentStatus == "not_started" ||
-                     x.PaymentStatus == "awaiting_transfer") &&
-                    x.PaymentReportedAtUtc == null &&
-                    x.PaymentReference == null &&
-                    x.ExpiresAtUtc != null &&
-                    x.ExpiresAtUtc <= expiryNow)
-                .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(x => x.Status, "expired")
-                    .SetProperty(x => x.UpdatedAtUtc, expiryNow));
+            var expiredOrderIds = await MembershipOrderExpiryService
+                .EligibleOrders(db, expiryNow)
+                .Where(x => x.UserId == userId)
+                .Select(x => x.Id)
+                .ToListAsync();
+
+            foreach (var expiredOrderId in expiredOrderIds)
+            {
+                await MembershipOrderExpiryService.ExpireAsync(
+                    db, expiredOrderId, expiryNow);
+            }
 
             if (await db.MembershipOrders.AsNoTracking()
                 .AnyAsync(x => x.UserId == userId &&
@@ -250,7 +249,7 @@ public static class MembershipOrderEndpoints
 
                 // Her B grubunun kendi C secim limiti vardir.
                 // Profesyonel pakette C secimi sinirsizdir.
-                int? workLimit = NeyeIhtiyacVar.Api.Infrastructure.Membership.MembershipWorkLimitService.GetLimit(plan.Code);
+                int? workLimit = plan.WorkLimit;
 
                 var workCounts = await db.CategoryLibraryWorks
                     .AsNoTracking()
@@ -499,6 +498,7 @@ public static class MembershipOrderEndpoints
                     paymentRequired = true,
                     paymentStatus = order.PaymentStatus,
                     paymentMethod = "bank_transfer",
+                    expiresAtUtc = order.ExpiresAtUtc,
                     bankAccount = bankSnapshot
                 });
         });
@@ -565,7 +565,9 @@ public static class MembershipOrderEndpoints
                             x.Status == "pending" &&
                             x.PaymentProvider == "bank_transfer" &&
                             x.PaymentStatus == "awaiting_transfer" &&
-                            x.PaymentReportedAtUtc == null)
+                            x.PaymentReportedAtUtc == null &&
+                            (x.ExpiresAtUtc == null ||
+                             x.ExpiresAtUtc > now))
                 .ExecuteUpdateAsync(setters => setters
                     .SetProperty(x => x.PaymentStatus, "reported")
                     .SetProperty(x => x.PaymentReportedAtUtc, now)
@@ -581,7 +583,7 @@ public static class MembershipOrderEndpoints
                 if (!alreadyReported)
                     return Results.Conflict(new
                     {
-                        message = "Siparis odeme bildirimi icin uygun degil."
+                        message = "Siparişiniz ödeme bildirimi için uygun değil veya ödeme süresi dolmuş. Ödeme yaptıysanız destek ekibimizle iletişime geçiniz."
                     });
             }
 

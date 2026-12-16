@@ -38,6 +38,13 @@ public static class MembershipFeaturesSnapshotService
                     return false;
             }
 
+            if (root.TryGetProperty("WorkLimit", out var workLimit) &&
+                workLimit.ValueKind != JsonValueKind.Null &&
+                (workLimit.ValueKind != JsonValueKind.Number ||
+                 !workLimit.TryGetInt32(out var limit) ||
+                 limit <= 0))
+                return false;
+
             return true;
         }
         catch (JsonException)
@@ -50,6 +57,7 @@ public static class MembershipFeaturesSnapshotService
     {
         return JsonSerializer.Serialize(new
         {
+            plan.WorkLimit,
             plan.MapVisibility,
             plan.PhotoEnabled,
             plan.VideoEnabled,
