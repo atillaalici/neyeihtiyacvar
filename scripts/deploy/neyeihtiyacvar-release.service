@@ -1,0 +1,12 @@
+[Unit]
+Description=Neye Ihtiyac Var Onayli Yayin
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+ExecStart=/usr/bin/python3 -B /usr/local/lib/neyeihtiyacvar-deploy/release.py poll
+TimeoutStartSec=1800

@@ -53,6 +53,9 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v5
 
+      - name: Release safety tests
+        run: python3 -B scripts/deploy/test_release.py
+
       - name: Setup .NET
         uses: actions/setup-dotnet@v5
         with:

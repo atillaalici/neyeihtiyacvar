@@ -1,0 +1,11 @@
+[Unit]
+Description=Neye Ihtiyac Var Yayin Onayi Takibi
+
+[Timer]
+OnBootSec=30s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=neyeihtiyacvar-release.service
+
+[Install]
+WantedBy=timers.target

@@ -38,27 +38,66 @@ tar -czf "$TEMP/storage.tar.gz" \
     -C /opt/neyeihtiyacvar data
 
 echo "Yapilandirma yedekleniyor..."
+EXTRA_CONFIG=()
+for ITEM in \
+    etc/systemd/system/neyeihtiyacvar-backend.service.d \
+    etc/systemd/system/neyeihtiyacvar-release.service \
+    etc/systemd/system/neyeihtiyacvar-release.timer \
+    usr/local/lib/neyeihtiyacvar-deploy; do
+    if [[ -e "/$ITEM" ]]; then
+        EXTRA_CONFIG+=("$ITEM")
+    fi
+done
 tar -czf "$TEMP/config.tar.gz" -C / \
     etc/neyeihtiyacvar \
     etc/nginx/sites-available/neyeihtiyacvar \
     etc/nginx/sites-enabled/neyeihtiyacvar \
     etc/systemd/system/neyeihtiyacvar-backend.service \
     etc/systemd/system/neyeihtiyacvar-frontend.service \
-    etc/systemd/system/neyeihtiyacvar-frontend.service.d
+    etc/systemd/system/neyeihtiyacvar-frontend.service.d "${EXTRA_CONFIG[@]}"
 
 echo "Surum bilgileri kaydediliyor..."
 
-GIT_HEAD=$(runuser -u ubuntu -- git -C /var/www/neyeihtiyacvar rev-parse HEAD)
-BUILD_ID=$(cat /var/www/neyeihtiyacvar/frontend/.next/BUILD_ID)
-DLL_SHA=$(sha256sum /opt/neyeihtiyacvar/backend/NeyeIhtiyacVar.Api.dll | cut -d ' ' -f1)
+APP_BASE=/opt/neyeihtiyacvar
+CURRENT="$APP_BASE/current"
 
-[[ "$GIT_HEAD" =~ ^[0-9a-f]{40}$ ]]
+if [[ -e "$CURRENT" || -L "$CURRENT" ]]; then
+    [[ -L "$CURRENT" ]]
+    ACTIVE_RELEASE="$(readlink -f "$CURRENT")"
+    [[ "$ACTIVE_RELEASE" == "$APP_BASE/releases/"* ]]
+    test -d "$ACTIVE_RELEASE"
+
+    BACKEND_DIR="$ACTIVE_RELEASE/backend"
+    FRONTEND_DIR="$ACTIVE_RELEASE/frontend"
+
+    if [[ "$(basename "$ACTIVE_RELEASE")" == "legacy-baseline" ]]; then
+        GIT_HEAD="unknown"
+        RELEASE_MODE="legacy-baseline"
+    else
+        GIT_HEAD="$(cat "$ACTIVE_RELEASE/RELEASE")"
+        [[ "$GIT_HEAD" =~ ^[0-9a-f]{40}$ ]]
+        [[ "$(basename "$ACTIVE_RELEASE")" == "$GIT_HEAD" ]]
+        RELEASE_MODE="versioned"
+    fi
+else
+    ACTIVE_RELEASE="legacy"
+    RELEASE_MODE="legacy"
+    GIT_HEAD="unknown"
+    BACKEND_DIR="$APP_BASE/backend"
+    FRONTEND_DIR="/var/www/neyeihtiyacvar/frontend"
+fi
+
+BUILD_ID="$(cat "$FRONTEND_DIR/.next/BUILD_ID")"
+DLL_SHA="$(sha256sum "$BACKEND_DIR/NeyeIhtiyacVar.Api.dll" | cut -d ' ' -f1)"
+
 [[ -n "$BUILD_ID" ]]
 [[ "$DLL_SHA" =~ ^[0-9a-f]{64}$ ]]
 
 {
     echo "UTC=$STAMP"
     echo "HOST=$(hostname)"
+    echo "RELEASE_MODE=$RELEASE_MODE"
+    echo "ACTIVE_RELEASE=$ACTIVE_RELEASE"
     echo "GIT_HEAD=$GIT_HEAD"
     echo "FRONTEND_BUILD_ID=$BUILD_ID"
     echo "BACKEND_DLL_SHA256=$DLL_SHA"

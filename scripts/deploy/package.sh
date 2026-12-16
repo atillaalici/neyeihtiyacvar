@@ -32,6 +32,24 @@ dotnet ef migrations script \
   --idempotent \
   --output "$STAGE/migrations/schema.sql"
 
+dotnet ef migrations list \
+  --project backend/NeyeIhtiyacVar.Api \
+  --configuration Release \
+  --no-build \
+  --no-connect > "$STAGE/migrations/list.raw"
+
+grep -E '^[0-9]{14}_[A-Za-z0-9_]+$' \
+  "$STAGE/migrations/list.raw" \
+  > "$STAGE/migrations/expected.txt"
+
+test -s "$STAGE/migrations/expected.txt"
+
+sort -cu "$STAGE/migrations/expected.txt"
+
+rm -- "$STAGE/migrations/list.raw"
+
+echo "Expected migrations: $(wc -l < "$STAGE/migrations/expected.txt")"
+
 printf '%s\n' "$SHA" > "$STAGE/RELEASE"
 
 # Reject sensitive files before packaging.
