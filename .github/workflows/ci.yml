@@ -21,7 +21,7 @@ jobs:
 
     services:
       postgres:
-        image: postgres:16.16
+        image: public.ecr.aws/docker/library/postgres:16.16
         env:
           POSTGRES_USER: neyeihtiyacvar
           POSTGRES_PASSWORD: ci_test_only
