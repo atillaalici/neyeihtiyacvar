@@ -12,6 +12,7 @@ using NeyeIhtiyacVar.Api.Infrastructure.Auth;
 
 namespace NeyeIhtiyacVar.Api.Tests;
 
+[Collection("Shared PostgreSQL")]
 public sealed class MagicLinkHttpTests
 {
     [Fact]

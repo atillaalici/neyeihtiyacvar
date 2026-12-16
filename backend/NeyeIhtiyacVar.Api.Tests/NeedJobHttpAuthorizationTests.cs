@@ -2,6 +2,7 @@ using System.Net;
 
 namespace NeyeIhtiyacVar.Api.Tests;
 
+[Collection("Shared PostgreSQL")]
 public sealed class NeedJobHttpAuthorizationTests
 {
     [Fact]

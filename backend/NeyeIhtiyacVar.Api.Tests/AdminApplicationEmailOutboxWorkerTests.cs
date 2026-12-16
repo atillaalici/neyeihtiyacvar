@@ -11,6 +11,7 @@ using Microsoft.Extensions.Hosting;
 
 namespace NeyeIhtiyacVar.Api.Tests;
 
+[Collection("Shared PostgreSQL")]
 public sealed class AdminApplicationEmailOutboxWorkerTests
 {
 

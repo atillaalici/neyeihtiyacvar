@@ -15,6 +15,7 @@ using NeyeIhtiyacVar.Api.Endpoints;
 
 namespace NeyeIhtiyacVar.Api.Tests;
 
+[Collection("Shared PostgreSQL")]
 public sealed class MembershipOrderHttpTests
 {
     [Fact]

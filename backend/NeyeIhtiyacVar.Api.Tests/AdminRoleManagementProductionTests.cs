@@ -18,6 +18,7 @@ using System.Text;
 
 namespace NeyeIhtiyacVar.Api.Tests;
 
+[Collection("Shared PostgreSQL")]
 public sealed class AdminRoleManagementProductionTests
 {
     [Fact]

@@ -9,6 +9,7 @@ using NeyeIhtiyacVar.Api.Infrastructure.Email;
 
 namespace NeyeIhtiyacVar.Api.Tests;
 
+[Collection("Shared PostgreSQL")]
 public sealed class AdminApplicationPushOutboxWorkerTests
 {
     [Theory]

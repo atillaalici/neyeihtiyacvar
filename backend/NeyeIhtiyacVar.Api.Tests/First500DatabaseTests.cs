@@ -5,6 +5,7 @@ using NeyeIhtiyacVar.Api.Infrastructure;
 
 namespace NeyeIhtiyacVar.Api.Tests;
 
+[Collection("Shared PostgreSQL")]
 public sealed class First500DatabaseTests
 {
     [Fact]
