@@ -1,0 +1,180 @@
+name: Neye Ihtiyac Var - Build and Test
+
+on:
+  push:
+    branches:
+      - development
+      - 'development/**'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neye-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: neyeihtiyacvar
+          POSTGRES_PASSWORD: ci_test_only
+          POSTGRES_DB: neyeihtiyacvar_http_test
+        ports:
+          - 5433:5432
+        options: >-
+          --health-cmd "pg_isready -U neyeihtiyacvar -d neyeihtiyacvar_http_test"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    env:
+      CI: 'true'
+      ASPNETCORE_ENVIRONMENT: Development
+      NEYE_HTTP_TEST_CONNECTION: Host=127.0.0.1;Port=5433;Database=neyeihtiyacvar_http_test;Username=neyeihtiyacvar;Password=ci_test_only
+      ConnectionStrings__DefaultConnection: Host=127.0.0.1;Port=5433;Database=neyeihtiyacvar_http_test;Username=neyeihtiyacvar;Password=ci_test_only
+      Jwt__Key: NeedJobHttpTests_Only_Local_Test_Key_2026
+      Jwt__Issuer: NeyeIhtiyacVar.Api
+      Jwt__Audience: NeyeIhtiyacVar.Frontend
+      EmailOutbox__Enabled: 'false'
+      AdminApplicationEmailOutbox__Enabled: 'false'
+      AdminApplicationPushOutbox__Enabled: 'false'
+      MembershipPeriod__Enabled: 'false'
+      MembershipReminder__Enabled: 'false'
+      MembershipOrderExpiry__Enabled: 'false'
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.116'
+
+      - name: Restore dependencies
+        run: dotnet restore backend/NeyeIhtiyacVar.Api.Tests
+
+      - name: Build backend
+        run: dotnet build backend/NeyeIhtiyacVar.Api.Tests --configuration Release --no-restore
+
+      - name: Install EF Core CLI
+        run: dotnet tool install --global dotnet-ef --version 10.0.4
+
+      - name: Prepare isolated test database
+        run: |
+          dotnet ef database update \
+            --project backend/NeyeIhtiyacVar.Api \
+            --configuration Release \
+            --no-build \
+            --connection "$NEYE_HTTP_TEST_CONNECTION"
+
+      - name: Backend tests
+        run: |
+          dotnet test backend/NeyeIhtiyacVar.Api.Tests \
+            --configuration Release \
+            --no-build \
+            --verbosity minimal
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.24.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24.22.3'
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: pnpm install --frozen-lockfile
+
+      - name: Frontend lint
+        working-directory: frontend
+        run: pnpm exec eslint src
+
+      - name: Frontend type check
+        working-directory: frontend
+        run: pnpm exec next typegen && pnpm exec tsc --noEmit --pretty false
+
+      - name: Start CI backend
+        run: |
+          dotnet run \
+            --project backend/NeyeIhtiyacVar.Api \
+            --configuration Release \
+            --no-build \
+            --no-launch-profile \
+            --urls http://127.0.0.1:5155 \
+            > "$RUNNER_TEMP/backend.log" 2>&1 &
+
+          for attempt in $(seq 1 60); do
+            if curl --fail --silent http://127.0.0.1:5155/api/health; then
+              exit 0
+            fi
+            sleep 2
+          done
+
+          cat "$RUNNER_TEMP/backend.log"
+          exit 1
+
+      - name: Frontend production build
+        working-directory: frontend
+        env:
+          NEXT_PUBLIC_API_BASE_URL: ''
+          INTERNAL_API_BASE_URL: http://127.0.0.1:5155
+        run: pnpm run build
+
+      - name: Prepare standalone frontend
+        working-directory: frontend
+        run: |
+          test -f .next/standalone/server.js
+          mkdir -p .next/standalone/.next
+          cp -a .next/static .next/standalone/.next/
+          cp -a public .next/standalone/
+
+      - name: Install Playwright Chromium
+        working-directory: frontend
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Setup CI Nginx
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y nginx
+          sudo install -m 644 scripts/deploy/nginx-ci.conf /etc/nginx/conf.d/neye-ci.conf
+          sudo nginx -t
+          sudo systemctl restart nginx
+
+      - name: Verify API through Nginx
+        run: |
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/health
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/membership-plans
+
+      - name: Frontend smoke tests
+        working-directory: frontend
+        env:
+          PLAYWRIGHT_BASE_URL: http://127.0.0.1:8080
+          INTERNAL_API_BASE_URL: http://127.0.0.1:5155
+        run: pnpm run test:e2e
+
+      - name: Create release package
+        run: bash scripts/deploy/package.sh
+
+      - name: Upload release artifact
+        uses: actions/upload-artifact@v5
+        with:
+          name: neyeihtiyacvar-${{ github.sha }}
+          path: |
+            dist/neyeihtiyacvar-${{ github.sha }}.tar.gz
+            dist/neyeihtiyacvar-${{ github.sha }}.tar.gz.sha256
+          if-no-files-found: error
+          retention-days: 14
+          compression-level: 0
