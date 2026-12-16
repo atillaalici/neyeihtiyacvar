@@ -69,6 +69,26 @@ jobs:
 
       - name: Prepare isolated test database
         run: |
+          set -euo pipefail
+
+          dotnet ef database update 20261006221022_AddBillingFullName \
+            --project backend/NeyeIhtiyacVar.Api \
+            --configuration Release \
+            --no-build \
+            --connection "$NEYE_HTTP_TEST_CONNECTION"
+
+          PGPASSWORD=ci_test_only psql \
+            -h 127.0.0.1 -p 5433 \
+            -U neyeihtiyacvar -d neyeihtiyacvar_http_test \
+            -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO "Categories"
+            ("Id", "Slug", "Name", "SortOrder", "IsActive")
+          SELECT gen_random_uuid(), 'digerleri', 'Diğer Hizmetler', 18, true
+          WHERE NOT EXISTS (
+            SELECT 1 FROM "Categories" WHERE "Slug" = 'digerleri'
+          );
+          SQL
+
           dotnet ef database update \
             --project backend/NeyeIhtiyacVar.Api \
             --configuration Release \
