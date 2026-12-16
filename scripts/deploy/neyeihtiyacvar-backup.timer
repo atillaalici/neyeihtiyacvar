@@ -1,0 +1,11 @@
+[Unit]
+Description=Neye Ihtiyac Var Gunluk Yedekleme
+
+[Timer]
+OnCalendar=*-*-* 04:00:00 Europe/Istanbul
+Persistent=true
+AccuracySec=1min
+Unit=neyeihtiyacvar-backup.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,13 @@
+[Unit]
+Description=Neye Ihtiyac Var Guvenli Yedekleme
+After=postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=oneshot
+User=root
+Group=root
+UMask=0077
+ExecStart=/usr/local/sbin/neyeihtiyacvar-backup
+TimeoutStartSec=1800
+Nice=10
