@@ -82,7 +82,31 @@ TEMP=""
 
 echo "Yedekleme basarili: $DEST"
 
-echo "30 gunu asan yonetilen yedekler:"
-find "$BASE" -mindepth 1 -maxdepth 1 \
-    -type d -name 'neyeihtiyacvar-20??????T??????Z' \
-    -mmin +43200 -print
+echo "Yedek saklama politikasi uygulanıyor..."
+
+mapfile -t BACKUPS < <(
+    find "$BASE" -mindepth 1 -maxdepth 1 -type d \
+        -name 'neyeihtiyacvar-20??????T??????Z' -print |
+        sort -r
+)
+
+VERIFIED=0
+
+for DIR in "${BACKUPS[@]}"; do
+    [[ "$DIR" =~ ^/var/backups/neyeihtiyacvar-managed/neyeihtiyacvar-20[0-9]{6}T[0-9]{6}Z$ ]] || continue
+
+    if [[ "$VERIFIED" -lt 2 ]]; then
+        if [[ -f "$DIR/SHA256SUMS" ]] &&
+           (cd "$DIR" && sha256sum -c SHA256SUMS --status); then
+            VERIFIED=$((VERIFIED + 1))
+        fi
+        continue
+    fi
+
+    if [[ -n "$(find "$DIR" -maxdepth 0 -mmin +43200 -print)" ]]; then
+        echo "Suresi dolan yedek temizleniyor: $DIR"
+        rm -rf -- "$DIR"
+    fi
+done
+
+echo "Yedek saklama kontrolu tamamlandi."
