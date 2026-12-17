@@ -1,0 +1,27 @@
+name: Neye Ihtiyac Var - Production Approval
+run-name: Production approval - ${{ inputs.commit_sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Tam 40 karakterli, CI basarili commit SHA
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  approve:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 2
+    steps:
+      - name: Validate approval
+        env:
+          SHA: ${{ inputs.commit_sha }}
+        run: |
+          set -euo pipefail
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
+          echo "Approval recorded. Server will verify CI and migration compatibility."
