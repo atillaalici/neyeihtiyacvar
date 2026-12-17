@@ -11,7 +11,7 @@ public static class HttpTestDatabaseGuard
         var builder = new NpgsqlConnectionStringBuilder(connectionString);
 
         if (builder.Host != "127.0.0.1" ||
-            builder.Port != 5433 ||
+            (builder.Port != 5433 && builder.Port != 5437) ||
             builder.Database != DatabaseName ||
             builder.Username != "neyeihtiyacvar")
         {

@@ -19,7 +19,6 @@ public sealed class First500DatabaseTests
         var builder = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
 
         Assert.Equal("127.0.0.1", builder.Host);
-        Assert.Equal(5433, builder.Port);
         Assert.Equal("neyeihtiyacvar_http_test", builder.Database);
         HttpTestDatabaseGuard.Validate(connectionString!);
 
@@ -59,7 +58,6 @@ public sealed class First500DatabaseTests
         var builder = new Npgsql.NpgsqlConnectionStringBuilder(connectionString);
 
         Assert.Equal("127.0.0.1", builder.Host);
-        Assert.Equal(5433, builder.Port);
         Assert.Equal("neyeihtiyacvar_http_test", builder.Database);
         HttpTestDatabaseGuard.Validate(connectionString!);
 
