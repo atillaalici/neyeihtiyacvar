@@ -1,5 +1,5 @@
 name: Neye Ihtiyac Var - Production Approval
-run-name: Production approval - ${{ inputs.commit_sha }}
+run-name: Production approval - ${{ inputs.commit_sha }} - migrations=${{ inputs.allow_migrations }}
 
 on:
   workflow_dispatch:
@@ -8,6 +8,11 @@ on:
         description: Tam 40 karakterli, CI basarili commit SHA
         type: string
         required: true
+      allow_migrations:
+        description: Veritabani migration islemlerine izin ver
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
@@ -21,7 +26,10 @@ jobs:
       - name: Validate approval
         env:
           SHA: ${{ inputs.commit_sha }}
+          ALLOW_MIGRATIONS: ${{ inputs.allow_migrations }}
         run: |
           set -euo pipefail
           [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]
-          echo "Approval recorded. Server will verify CI and migration compatibility."
+          [[ "$ALLOW_MIGRATIONS" =~ ^(true|false)$ ]]
+          echo "Approval recorded. Migration permission: $ALLOW_MIGRATIONS"
+          echo "Server will verify CI and migration compatibility."

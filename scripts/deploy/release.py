@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import stat
 import subprocess as sp
 import sys
 import tarfile
@@ -21,7 +22,7 @@ BASE = Path("/opt/neyeihtiyacvar")
 LIB = Path("/usr/local/lib/neyeihtiyacvar-deploy")
 STATE = BASE / "deploy-state"
 REPO = "https://api.github.com/repos/atillaalici/neyeihtiyacvar"
-BRANCH = "development/membership-work-limit"
+DEVELOPMENT_BRANCH = "development"
 OWNER, REPO_ID = 321899873, 1357543370
 CI, APPROVAL = "ci.yml", "approve-release.yml"
 SHA = r"[0-9a-f]{40}"
@@ -85,20 +86,138 @@ def pin_workflow(name, sha):
 def same_repo(r):
     return r["repository"]["id"] == REPO_ID and r["head_repository"]["id"] == REPO_ID
 
+def allowed_ci_branch(branch):
+    return isinstance(branch, str) and (
+        branch == DEVELOPMENT_BRANCH
+        or branch.startswith(DEVELOPMENT_BRANCH + "/")
+        and len(branch) > len(DEVELOPMENT_BRANCH) + 1
+    )
+
+def verify_main_commit(sha, approval_sha):
+    require(re.fullmatch(SHA, sha), "Invalid commit SHA")
+    require(approval_sha == sha, "Approval commit mismatch")
+    main = github("/git/ref/heads/main")
+    require(main["ref"] == "refs/heads/main"
+            and main["object"]["type"] == "commit"
+            and main["object"]["sha"] == sha,
+            "Requested commit is not current main HEAD")
+
 def get_artifact(sha):
     pin_workflow(CI, sha)
     runs = github("/actions/workflows/" + CI + "/runs", {
-        "head_sha": sha, "branch": BRANCH, "event": "push",
+        "head_sha": sha, "event": "push",
         "status": "success", "per_page": 30,
     })["workflow_runs"]
     valid = [r for r in runs if same_repo(r) and r["head_sha"] == sha
-             and r["head_branch"] == BRANCH and r["event"] == "push"
+             and allowed_ci_branch(r["head_branch"]) and r["event"] == "push"
              and r["status"] == "completed" and r["conclusion"] == "success"]
     require(valid, "No successful CI for requested commit")
     artifacts = github(f"/actions/runs/{valid[0]['id']}/artifacts", {"per_page": 100})["artifacts"]
     found = [a for a in artifacts if a["name"] == "neyeihtiyacvar-" + sha and not a["expired"]]
     require(len(found) == 1, "Release artifact missing or ambiguous")
     return found[0]
+
+
+def validate_migration_sql(path):
+    _, count = read_validated_migration_sql(path)
+    return count
+
+
+def read_validated_migration_sql(path):
+    limit = 32 * 1024 * 1024
+
+    try:
+        fd = os.open(
+            path,
+            os.O_RDONLY | os.O_NOFOLLOW
+            | os.O_CLOEXEC | os.O_NONBLOCK
+        )
+    except OSError:
+        raise RuntimeError("Invalid migration SQL file") from None
+
+    try:
+        before = os.fstat(fd)
+
+        require(stat.S_ISREG(before.st_mode),
+                "Invalid migration SQL file")
+
+        require(0 < before.st_size <= limit,
+                "Invalid migration SQL size")
+
+        with os.fdopen(fd, "rb", closefd=False) as stream:
+            raw = stream.read(limit + 1)
+
+        after = os.fstat(fd)
+
+        require(0 < len(raw) <= limit,
+                "Invalid migration SQL size")
+
+        require(
+            len(raw) == before.st_size == after.st_size
+            and before.st_mtime_ns == after.st_mtime_ns
+            and before.st_ctime_ns == after.st_ctime_ns,
+            "Migration SQL file changed during read"
+        )
+
+    finally:
+        os.close(fd)
+
+    try:
+        sql = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise RuntimeError("Invalid migration SQL encoding") from None
+
+    sql = sql.replace("\r\n", "\n").replace("\r", "\n")
+
+    return sql, validate_migration_sql_content(sql)
+
+
+def validate_migration_sql_content(sql):
+    require("\x00" not in sql and "\\" not in sql,
+            "Unsupported SQL control character")
+
+    header = (
+        'CREATE TABLE IF NOT EXISTS "__EFMigrationsHistory" ('
+        '\n    "MigrationId" character varying(150) NOT NULL,'
+        '\n    "ProductVersion" character varying(32) NOT NULL,'
+        '\n    CONSTRAINT "PK___EFMigrationsHistory" '
+        'PRIMARY KEY ("MigrationId")'
+        '\n);'
+    )
+
+    sql = sql.strip()
+
+    require(sql.startswith(header),
+            "Unexpected migration SQL header")
+
+    remaining = sql[len(header):].strip()
+
+    pattern = re.compile(
+        r"DO\s+\$EF\$(.*?)\$EF\$\s*;",
+        re.S
+    )
+
+    count = 0
+
+    while remaining:
+        match = pattern.match(remaining)
+
+        require(match is not None,
+                "Unsupported SQL outside EF block")
+
+        body = match.group(1).strip()
+
+        require(body.startswith("BEGIN")
+                and body.endswith("END"),
+                "Invalid EF block structure")
+
+        count += 1
+        remaining = remaining[match.end():].strip()
+
+    require(count > 0, "No EF migration blocks found")
+
+    return count
+
 
 def migration_list(path):
     rows = path.read_text().splitlines()
@@ -110,6 +229,102 @@ def database_migrations():
     return output("runuser", "-u", "postgres", "--", "psql", "-X", "-At",
                   "-v", "ON_ERROR_STOP=1", "-d", "neyeihtiyacvar",
                   "-c", 'SELECT "MigrationId" FROM "__EFMigrationsHistory" ORDER BY "MigrationId"').splitlines()
+
+def migration_plan(expected, live):
+    for rows in (expected, live):
+        require(
+            isinstance(rows, list)
+            and bool(rows)
+            and all(
+                isinstance(x, str)
+                and re.fullmatch(r"[0-9]{14}_[A-Za-z0-9_]+", x)
+                for x in rows
+            )
+            and rows == sorted(set(rows)),
+            "Invalid migration history"
+        )
+
+    require(
+        len(live) <= len(expected)
+        and expected[:len(live)] == live,
+        "Incompatible migration history; no SQL executed"
+    )
+
+    return expected[len(live):]
+
+
+def authorize_migrations(expected, live, allow_migrations=False):
+    require(
+        type(allow_migrations) is bool,
+        "Invalid migration permission"
+    )
+
+    pending = migration_plan(expected, live)
+
+    require(
+        not pending or allow_migrations,
+        "Migration approval required; no SQL executed"
+    )
+
+    return pending
+
+
+
+def migration_history_sql(expected):
+    migration_plan(expected, expected)
+
+    values = ",\n        ".join(
+        "'" + migration + "'" for migration in expected
+    )
+
+    return (
+        "DO $VERIFY$\n"
+        "BEGIN\n"
+        "    IF ARRAY(\n"
+        '        SELECT "MigrationId"::text\n'
+        '        FROM "__EFMigrationsHistory"\n'
+        '        ORDER BY "MigrationId"\n'
+        "    ) IS DISTINCT FROM ARRAY[\n"
+        "        " + values + "\n"
+        "    ]::text[] THEN\n"
+        "        RAISE EXCEPTION 'Migration history verification failed';\n"
+        "    END IF;\n"
+        "END $VERIFY$;\n"
+    )
+
+
+
+
+def migration_transaction_sql():
+    return (
+        "SET LOCAL lock_timeout = '10s';\n"
+        "SET LOCAL statement_timeout = '5min';\n"
+        "SELECT pg_advisory_xact_lock(20261217, 1);\n"
+        'LOCK TABLE "__EFMigrationsHistory" '
+        "IN ACCESS EXCLUSIVE MODE;\n"
+    )
+
+
+def prepare_migration_sql(path, expected, live,
+                          allow_migrations=False):
+    pending = authorize_migrations(
+        expected, live, allow_migrations
+    )
+
+    require(bool(pending), "No pending migrations")
+
+    sql, _ = read_validated_migration_sql(path)
+
+    return (
+        migration_transaction_sql()
+        + "\n"
+        + migration_history_sql(live)
+        + "\n"
+        + sql
+        + "\n"
+        + migration_history_sql(expected)
+    )
+
 
 def migration_gate(expected, live):
     if expected != live:
@@ -209,8 +424,118 @@ def activate(target, old):
         start(old)
         raise
 
-def deploy(sha, check_only=False):
+def migration_recovery_marker():
+    return STATE / "migration-recovery.json"
+
+
+def require_no_migration_recovery():
+    require(not migration_recovery_marker().exists(),
+            "Migration recovery required; automatic deployment blocked")
+
+
+def sync_state_directory():
+    fd = os.open(STATE, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def record_migration_recovery(old, target, previous, expected):
+    marker = migration_recovery_marker()
+    with marker.open("x") as stream:
+        json.dump({
+            "old": str(old),
+            "target": str(target),
+            "previous": previous,
+            "expected": expected,
+        }, stream)
+        stream.flush()
+        os.fsync(stream.fileno())
+    sync_state_directory()
+
+
+def clear_migration_recovery():
+    migration_recovery_marker().unlink()
+    sync_state_directory()
+
+
+MIGRATION_INPUT_DIR = Path("/run")
+
+
+def execute_migration(sql, expected_file):
+    runner = Path("/usr/local/lib/neyeihtiyacvar-migration/MigrationRunner.dll")
+    require(runner.is_file() and not runner.is_symlink(),
+            "Trusted MigrationRunner missing")
+
+    result = sp.run(
+        ["/usr/bin/systemd-run",
+         "--quiet", "--wait", "--pipe", "--collect",
+         "--property=DynamicUser=yes",
+         "--property=NoNewPrivileges=yes",
+         "--property=ProtectSystem=strict",
+         "--property=ProtectHome=yes",
+         "--property=PrivateTmp=yes",
+         "--property=RuntimeMaxSec=900",
+         "--property=EnvironmentFile=/etc/neyeihtiyacvar/migration.env",
+         "/usr/bin/dotnet", str(runner),
+         "--commit", "--approved", str(expected_file)],
+        input=sql, text=True, timeout=960
+    )
+    return result.returncode
+
+
+def activate_with_migrations(target, old, previous, expected, sql):
+    record_migration_recovery(old, target, previous, expected)
+
+    try:
+        run("systemctl", "stop", FRONTEND, BACKEND)
+        run("/usr/local/sbin/neyeihtiyacvar-backup")
+
+        with open("/var/backups/neyeihtiyacvar-managed/.backup.lock", "a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+
+            migration_gate(previous, database_migrations())
+            verify_main_commit(target.name, target.name)
+
+            with tempfile.TemporaryDirectory(
+                prefix="migration-input-", dir=MIGRATION_INPUT_DIR
+            ) as directory:
+                directory = Path(directory)
+                directory.chmod(0o755)
+
+                expected_file = directory / "expected.txt"
+                expected_file.write_text(
+                    "\n".join(expected) + "\n"
+                )
+                expected_file.chmod(0o644)
+
+                result = execute_migration(sql, expected_file)
+
+            if result in (10, 11):
+                migration_gate(previous, database_migrations())
+                start(old)
+                clear_migration_recovery()
+                raise RuntimeError("Migration rejected or rolled back")
+
+            require(result == 0,
+                    "Migration outcome uncertain; recovery required")
+
+            migration_gate(expected, database_migrations())
+            switch(target)
+            start(target)
+            clear_migration_recovery()
+
+    except BaseException:
+        if migration_recovery_marker().exists():
+            print("Automatic recovery blocked; operator required",
+                  flush=True)
+        raise
+
+
+def deploy(sha, check_only=False, allow_migrations=False):
     require(re.fullmatch(SHA, sha), "Invalid commit SHA")
+    require_no_migration_recovery()
     old = active_release()
     artifact = get_artifact(sha)
     with tempfile.TemporaryDirectory(prefix=".candidate-", dir=BASE / "releases") as temp:
@@ -221,20 +546,63 @@ def deploy(sha, check_only=False):
         require("sha256:" + digest(zipped) == artifact["digest"], "Artifact digest mismatch")
         candidate = unpack(zipped, sha, stage)
         history = database_migrations()
-        migration_gate(migration_list(candidate / "migrations/expected.txt"), history)
-        migration_gate(migration_list(old / "migrations/expected.txt"), history)
+        expected = migration_list(candidate / "migrations/expected.txt")
+        previous = migration_list(old / "migrations/expected.txt")
+
+        migration_gate(previous, history)
+
+        pending = authorize_migrations(
+            expected, history, allow_migrations
+        )
+
+        sql = None
+
+        if pending:
+            print("Pending migrations:", pending, flush=True)
+            sql = prepare_migration_sql(
+                candidate / "migrations/schema.sql",
+                expected, history, allow_migrations
+            )
+        else:
+            migration_gate(expected, history)
+
         if check_only or old.name == sha:
             print("Preflight OK; live files unchanged", flush=True)
             return
+
         target = BASE / "releases" / sha
         require(not target.exists() and not target.is_symlink(), "Release directory already exists")
+        if pending:
+            verify_main_commit(sha, sha)
+            candidate.rename(target)
+            activate_with_migrations(
+                target, old, previous, expected, sql
+            )
+            print("Release deployed:", sha, flush=True)
+            return
+
         run("/usr/local/sbin/neyeihtiyacvar-backup")
         with open("/var/backups/neyeihtiyacvar-managed/.backup.lock", "a") as backup_lock:
             fcntl.flock(backup_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
             migration_gate(migration_list(candidate / "migrations/expected.txt"), database_migrations())
+            verify_main_commit(sha, sha)
             candidate.rename(target)
             activate(target, old)
         print("Release deployed:", sha, flush=True)
+
+def parse_approval_title(title):
+    require(isinstance(title, str), "Invalid approval title")
+
+    match = re.fullmatch(
+        r"Production approval - (" + SHA
+        + r") - migrations=(true|false)",
+        title
+    )
+
+    require(match is not None, "Invalid approval title")
+
+    return match.group(1), match.group(2) == "true"
+
 
 def poll():
     runs = github("/actions/workflows/" + APPROVAL + "/runs", {
@@ -254,16 +622,17 @@ def poll():
     tmp = state.with_suffix(".new")
     tmp.write_text(str(item["run_number"]))
     os.replace(tmp, state)
-    title = re.fullmatch(r"Production approval - (" + SHA + ")", item["display_title"])
+    sha, allow_migrations = parse_approval_title(item["display_title"])
     require(same_repo(item) and item["head_branch"] == "main" and item["event"] == "workflow_dispatch"
             and item["conclusion"] == "success" and item["run_attempt"] == 1
-            and item["actor"]["id"] == OWNER and item["triggering_actor"]["id"] == OWNER
-            and title, "Approval rejected")
+            and item["actor"]["id"] == OWNER and item["triggering_actor"]["id"] == OWNER,
+            "Approval rejected")
     now = dt.datetime.now(dt.timezone.utc)
     age = (now - dt.datetime.fromisoformat(item["updated_at"].replace("Z", "+00:00"))).total_seconds()
     require(0 <= age <= 600, "Approval expired")
     pin_workflow(APPROVAL, item["head_sha"])
-    deploy(title.group(1))
+    verify_main_commit(sha, item["head_sha"])
+    deploy(sha, allow_migrations=allow_migrations)
 
 def main():
     require(os.geteuid() == 0, "Root required")

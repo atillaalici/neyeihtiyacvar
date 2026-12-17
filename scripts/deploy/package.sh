@@ -30,6 +30,7 @@ dotnet ef migrations script \
   --configuration Release \
   --no-build \
   --idempotent \
+  --no-transactions \
   --output "$STAGE/migrations/schema.sql"
 
 dotnet ef migrations list \
