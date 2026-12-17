@@ -514,8 +514,13 @@ def activate_with_migrations(target, old, previous, expected, sql):
 
             if result in (10, 11):
                 migration_gate(previous, database_migrations())
-                start(old)
                 clear_migration_recovery()
+                try:
+                    start(old)
+                except BaseException:
+                    record_migration_recovery(old, target, previous, expected)
+                    run("systemctl", "stop", FRONTEND, BACKEND)
+                    raise
                 raise RuntimeError("Migration rejected or rolled back")
 
             require(result == 0,
@@ -523,8 +528,13 @@ def activate_with_migrations(target, old, previous, expected, sql):
 
             migration_gate(expected, database_migrations())
             switch(target)
-            start(target)
             clear_migration_recovery()
+            try:
+                start(target)
+            except BaseException:
+                record_migration_recovery(old, target, previous, expected)
+                run("systemctl", "stop", FRONTEND, BACKEND)
+                raise
 
     except BaseException:
         if migration_recovery_marker().exists():

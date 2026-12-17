@@ -2,6 +2,12 @@
 set -euo pipefail
 
 BASE=/opt/neyeihtiyacvar
+
+if [[ -e "$BASE/deploy-state/migration-recovery.json" ]]; then
+    echo "Migration recovery required; startup blocked" >&2
+    exit 1
+fi
+
 ACTIVE="$(readlink -f "$BASE/current")"
 
 [[ "$ACTIVE" == "$BASE/releases/"* ]]
