@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { FileSpreadsheet } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { adminFetch } from "@/lib/admin-api";
@@ -11,9 +12,9 @@ type Tab = "payments" | "pending" | "issued" | "bank" | "settings" | "plans";
 
 type Payment = {
   orderId: string;
-  previousPlanName: string | null;
-  upgradeStartsNewPeriod: boolean | null;
-  planNameSnapshot: string | null;
+  canMarkUnreceived: boolean;
+  updatedAtUtc: string;
+  canReview: boolean;
   orderType: string;
   finalAmount: number;
   status: string;
@@ -28,10 +29,8 @@ type Invoice = {
   id: string;
   status: string;
   orderType: string;
-  planNameSnapshot: string | null;
   billingSnapshotJson: string;
-  serviceDescription: string | null;
-  upgradeStartsNewPeriod: boolean | null;
+  serviceSummary: string;
   netAmount: number | null;
   vatRate: number | null;
   vatAmount: number | null;
@@ -51,13 +50,11 @@ type Bank = {
 type InvoiceSettings = {
   vatRate: number | null;
   membershipDescription: string;
-  upgradeDescription: string;
 };
 
 const emptyInvoiceSettings: InvoiceSettings = {
   vatRate: null,
   membershipDescription: "Yıllık dijital üyelik ve vitrin hizmeti",
-  upgradeDescription: "Dijital üyelik paket yükseltme farkı",
 };
 
 const emptyBank: Bank = {
@@ -72,7 +69,7 @@ const tabs: { id: Tab; label: string }[] = [
   { id: "issued", label: "Kesilen Faturalar" },
   { id: "bank", label: "Banka Bilgileri" },
   { id: "settings", label: "Fatura Ayarları" },
-  { id: "plans", label: "Paket ve Kampanya Ayarları" },
+  { id: "plans", label: "Üyelik ve Kampanya Ayarları" },
 ];
 
 const inputClass =
@@ -96,6 +93,24 @@ const paymentLabels: Record<string, string> = {
   paid: "Ödeme onaylandı",
   not_started: "Başlatılmadı",
 };
+
+function operationLabel(type: string) {
+  if (type === "initial") return "Yeni üyelik";
+  if (type === "renewal") return "Üyelik yenileme";
+  return "Üyelik işlemi";
+}
+
+function canMarkUnreceived(payment: Payment) {
+  return payment.canMarkUnreceived === true && payment.orderType === "initial" &&
+    payment.status === "pending" && !!payment.updatedAtUtc &&
+    (payment.paymentStatus === "reported" || payment.paymentStatus === "awaiting_transfer");
+}
+
+function canReview(payment: Payment) {
+  return payment.canReview === true &&
+    (payment.orderType === "initial" || payment.orderType === "renewal") &&
+    payment.status === "pending" && payment.paymentStatus === "reported";
+}
 
 function snapshot(raw: string | null): Record<string, string> {
   try {
@@ -136,6 +151,7 @@ function jsonRequest(method: string, body: object): RequestInit {
 }
 
 export default function AdminAccountingPage() {
+  const router = useRouter();
   const [tab, setTab] = useState<Tab>("payments");
   const [payments, setPayments] = useState<Payment[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
@@ -411,16 +427,7 @@ export default function AdminAccountingPage() {
                         {info.description || "İşletme"}
                       </h2>
                       <p className="mt-1 text-xs font-semibold text-primary">
-                        {payment.orderType === "upgrade"
-                          ? "Paket yükseltme işlemi"
-                          : payment.orderType === "renewal"
-                            ? "Üyelik yenileme işlemi"
-                            : "Yeni üyelik işlemi"}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        {payment.orderType === "upgrade"
-                          ? `${payment.previousPlanName || "Mevcut paket"} → ${payment.planNameSnapshot || "Üst paket"}`
-                          : payment.planNameSnapshot || "Üyelik paketi"}
+                        {operationLabel(payment.orderType)}
                       </p>
                       <p className="mt-2 text-sm">
                         {payment.status === "expired"
@@ -442,8 +449,14 @@ export default function AdminAccountingPage() {
                     </p>
                   </div>
 
-                  {payment.status === "pending" &&
-                    payment.paymentStatus === "reported" && (
+                  {payment.status === "pending" && payment.paymentStatus === "reported" &&
+                    !canReview(payment) && (
+                      <p className="mt-3 text-sm text-amber-700">
+                        Bu ödeme panelden onaylanamıyor. Sipariş bilgilerini kontrol edin.
+                      </p>
+                    )}
+
+                  {canReview(payment) && (
                     <Button
                       className="mt-4"
                       disabled={busy}
@@ -458,7 +471,42 @@ export default function AdminAccountingPage() {
                     </Button>
                   )}
 
-                  {selectedPayment?.orderId === payment.orderId && (
+                  {canMarkUnreceived(payment) && !selectedPayment && (
+                    <button
+                      type="button"
+                      className={`mt-4 rounded-xl border border-red-300 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50 disabled:opacity-50${canReview(payment) ? " sm:ml-3" : ""}`}
+                      disabled={busy}
+                      onClick={() => {
+                        const warning = payment.paymentStatus === "reported"
+                          ? "Kullanıcı ödeme bildirimi yaptı.\n"
+                          : "";
+                        if (!window.confirm(
+                          warning +
+                          (info.description || "İşletme") + " · " + money(payment.finalAmount) +
+                          "\nSipariş " + payment.orderId.slice(0, 8) +
+                          "\n\nBanka hareketlerini kontrol ettiniz ve ödemenin gelmediğini doğruladınız mı?" +
+                          "\n\nSipariş kapanacak. Kullanıcıya işletme kaydının tamamlanamadığını ve hesabının açık kaldığını bildiren bir e-posta gönderilecek."
+                        )) return;
+                        void runAction(async () => {
+                          const result = await request(
+                            `/payments/${payment.orderId}/not-received`,
+                            jsonRequest("POST", {
+                              bankChecked: true,
+                              expectedPaymentStatus: payment.paymentStatus,
+                              expectedUpdatedAtUtc: payment.updatedAtUtc,
+                            }),
+                          );
+                          if (!result?.closed || !result?.emailQueued) {
+                            throw new Error("İşlem doğrulanamadı. Sipariş listesini yenileyin.");
+                          }
+                        }, "Sipariş kapatıldı. Kullanıcıya gönderilecek e-posta kuyruğa alındı.");
+                      }}
+                    >
+                      Ödeme Gelmedi
+                    </button>
+                  )}
+
+                  {canReview(payment) && selectedPayment?.orderId === payment.orderId && (
                     <form
                       className="mt-4 grid gap-3 border-t border-border pt-4"
                       onSubmit={(event) => {
@@ -470,9 +518,7 @@ export default function AdminAccountingPage() {
                         }
 
                         if (!window.confirm(
-                          payment.orderType === "upgrade"
-                            ? "Banka hareketini kontrol ettiniz mi? Ödeme onaylanarak işletmenin paketi yükseltilecek."
-                            : payment.orderType === "renewal"
+                          payment.orderType === "renewal"
                               ? "Banka hareketini kontrol ettiniz mi? Üyelik yenileme ödemesi onaylansın mı?"
                               : "Banka hareketini kontrol ettiniz mi? Ödeme onaylansın mı?"
                         )) return;
@@ -489,13 +535,11 @@ export default function AdminAccountingPage() {
                           setSelectedPayment(null);
 
                           if (result?.applicationId) {
-                            window.location.assign(
+                            router.push(
                               `/admin/basvurular/${encodeURIComponent(result.applicationId)}`
                             );
                           }
-                        }, payment.orderType === "upgrade"
-                          ? "Ödeme onaylandı. İşletmenin paketi yükseltildi."
-                          : payment.orderType === "renewal"
+                        }, payment.orderType === "renewal"
                             ? "Ödeme onaylandı. Üyelik yenileme işlemi tamamlandı."
                             : "Ödeme onaylandı.");
                       }}
@@ -588,7 +632,7 @@ export default function AdminAccountingPage() {
                 Fatura Ayarları
               </h2>
               <p className="mt-1 text-sm text-muted-foreground">
-                Üyelik ve paket yükseltme faturalarında kullanılacak
+                Üyelik faturalarında kullanılacak
                 merkezi fatura bilgileri.
               </p>
             </div>
@@ -623,7 +667,7 @@ export default function AdminAccountingPage() {
                 KDV Dahil
               </div>
               <p className="text-xs text-muted-foreground">
-                KDV oranı değişse bile paket satış fiyatları değişmez.
+                KDV oranı değişse bile üyelik fiyatı değişmez.
               </p>
             </div>
 
@@ -644,22 +688,6 @@ export default function AdminAccountingPage() {
               />
             </label>
 
-            <label className="block space-y-2 text-sm">
-              <span className="font-medium">
-                Paket Yükseltme Hizmet Açıklaması
-              </span>
-              <input
-                className={inputClass}
-                required
-                maxLength={250}
-                disabled={busy || loading || !settingsLoaded}
-                value={invoiceSettings.upgradeDescription}
-                onChange={e => setInvoiceSettings(old => ({
-                  ...old,
-                  upgradeDescription: e.target.value,
-                }))}
-              />
-            </label>
 
             <div className="rounded-xl border border-border bg-muted/30 p-4 text-sm">
               <p className="font-semibold">Mevcut Faturaların Korunması</p>
@@ -759,16 +787,7 @@ export default function AdminAccountingPage() {
                         {billing.nameortitle || billing.fullname || "Fatura kaydı"}
                       </h2>
                       <p className="text-sm text-muted-foreground">
-                        {invoice.planNameSnapshot || "Üyelik"}
-                        {invoice.orderType === "upgrade"
-                          ? invoice.upgradeStartsNewPeriod === true
-                            ? " · Yıllık üyelik – Paket yükseltme"
-                            : invoice.upgradeStartsNewPeriod === false
-                              ? " · Paket yükseltme farkı"
-                              : " · Paket yükseltme"
-                          : invoice.orderType === "renewal"
-                            ? " · Yıllık üyelik yenileme"
-                            : " · Yıllık üyelik"}
+                        {operationLabel(invoice.orderType)}
                       </p>
                     </div>
                     <p className="text-xl font-bold">
@@ -776,9 +795,9 @@ export default function AdminAccountingPage() {
                     </p>
                   </div>
 
-                  {invoice.serviceDescription && (
+                  {invoice.serviceSummary && (
                     <p className="mt-3 text-sm">
-                      {invoice.serviceDescription}
+                      {invoice.serviceSummary}
                     </p>
                   )}
 

@@ -43,7 +43,7 @@ public sealed class MembershipOrderHttpTests
             EmailVerifiedAtUtc = DateTime.UtcNow
         };
 
-        var plan = new MembershipPlan
+        var otherPlan = new MembershipPlan
         {
             Code = $"test-{key[..12]}",
             Name = "HTTP Test Package",
@@ -114,9 +114,12 @@ public sealed class MembershipOrderHttpTests
 
             using var client = factory.CreateClient();
 
+            MembershipPlan plan;
             await using (var db = new AppDbContext(options))
             {
-                db.AddRange(user, plan, category, group,
+                plan = await db.MembershipPlans.AsNoTracking()
+                    .SingleAsync(x => x.Code == "kobi" && x.IsActive);
+                db.AddRange(user, otherPlan, category, group,
                     work, city, district, billing);
 
                 if (!await db.BankAccountSettings.AnyAsync(
@@ -154,12 +157,65 @@ public sealed class MembershipOrderHttpTests
                 CategoryServiceIds: [group.Id],
                 CategoryLibraryWorkIds: [work.Id]);
 
+            var plans = await client.GetFromJsonAsync<JsonElement[]>("/api/membership-plans");
+            var offered = Assert.Single(plans!);
+            Assert.Equal("kobi", offered.GetProperty("code").GetString());
+            Assert.Equal(plan.AnnualPrice, offered.GetProperty("annualPrice").GetDecimal());
+            Assert.Equal(plan.VideoEnabled,
+                offered.GetProperty("features").GetProperty("videoEnabled").GetBoolean());
+
+            var price = MembershipPlanPricingService.Calculate(plan, DateTime.UtcNow);
             var request = new CreateMembershipOrderRequest(
                 PlanCode: plan.Code,
                 PromotionCode: null,
                 RegistrationDraft: draft,
                 LegalAccepted: true,
-                ExpectedAmount: 1000m);
+                LegalVersion: "2.0",
+                ExpectedAmount: price.EffectiveAnnualPrice);
+
+            // Sozlesme onayi zorunlu olmali.
+            using var unaccepted = await client.PostAsJsonAsync(
+                "/api/membership-orders",
+                request with { LegalAccepted = false });
+
+            Assert.Equal(HttpStatusCode.BadRequest, unaccepted.StatusCode);
+
+            // Eksik ve eski sozlesme surumleri reddedilmeli.
+            foreach (var version in new string?[] { null, "", "2026-11-25" })
+            {
+                using var invalidVersion = await client.PostAsJsonAsync(
+                    "/api/membership-orders",
+                    request with { LegalVersion = version });
+
+                Assert.Equal(HttpStatusCode.Conflict, invalidVersion.StatusCode);
+
+                using var error = JsonDocument.Parse(
+                    await invalidVersion.Content.ReadAsStringAsync());
+
+                Assert.Equal(
+                    "legal_version_mismatch",
+                    error.RootElement.GetProperty("code").GetString());
+            }
+
+            // Reddedilen istekler siparis veya sozlesme kaydi olusturmamali.
+            await using (var rejectedDb = new AppDbContext(options))
+            {
+                Assert.False(await rejectedDb.MembershipOrders
+                    .AnyAsync(x => x.UserId == user.Id));
+
+                Assert.False(await rejectedDb.LegalAcceptances
+                    .AnyAsync(x => x.UserId == user.Id));
+            }
+
+            using var rejected = await client.PostAsJsonAsync(
+                "/api/membership-orders",
+                request with { PlanCode = otherPlan.Code, ExpectedAmount = otherPlan.AnnualPrice });
+            Assert.Equal(HttpStatusCode.BadRequest, rejected.StatusCode);
+
+            using var stalePrice = await client.PostAsJsonAsync(
+                "/api/membership-orders",
+                request with { ExpectedAmount = price.EffectiveAnnualPrice + 1m });
+            Assert.Equal(HttpStatusCode.Conflict, stalePrice.StatusCode);
 
             using var response = await client.PostAsJsonAsync(
                 "/api/membership-orders", request);
@@ -196,8 +252,40 @@ public sealed class MembershipOrderHttpTests
                     order.ExpiresAtUtc.Value).TotalMilliseconds),
                 0d, 0.001d);
 
-            Assert.Equal(1000m, order.FinalAmount);
+            Assert.Equal(price.EffectiveAnnualPrice, order.FinalAmount);
+            Assert.Equal(plan.Id, order.PlanId);
+            Assert.Equal(plan.ServiceLimit, order.ServiceLimitSnapshot);
+            Assert.Equal(plan.WorkLimit, MembershipWorkLimitService.GetSnapshotLimit(
+                order.FeaturesSnapshotJson, plan.Code));
+            using var features = JsonDocument.Parse(order.FeaturesSnapshotJson!);
+            Assert.Equal(plan.VideoEnabled, features.RootElement.GetProperty("VideoEnabled").GetBoolean());
             Assert.Equal("awaiting_transfer", order.PaymentStatus);
+
+            // Her iki sozlesmenin dogru surumle kaydedildigini dogrula.
+            var acceptances = await verify.LegalAcceptances
+                .AsNoTracking()
+                .Where(x => x.MembershipOrderId == orderId)
+                .ToListAsync();
+
+            Assert.Equal(2, acceptances.Count);
+
+            Assert.Contains(acceptances,
+                x => x.DocumentCode == "ucretli-isletme-uyeligi");
+
+            Assert.Contains(acceptances,
+                x => x.DocumentCode == "iptal-iade-politikasi");
+
+            Assert.All(acceptances, acceptance =>
+            {
+                Assert.Equal("2.0", acceptance.DocumentVersion);
+                Assert.Equal(user.Id, acceptance.UserId);
+                Assert.Equal("kobi", acceptance.PlanCode);
+                Assert.Equal("initial_membership", acceptance.ActionType);
+                Assert.Equal(order.OriginalAmount, acceptance.OriginalPrice);
+                Assert.Equal(order.DiscountAmount, acceptance.DiscountAmount);
+                Assert.Equal(order.FinalAmount, acceptance.FinalPrice);
+            });
+
 
             var now = DateTime.UtcNow;
 
@@ -498,7 +586,7 @@ public sealed class MembershipOrderHttpTests
                 .ExecuteDeleteAsync();
 
             await cleanup.MembershipPlans
-                .Where(x => x.Id == plan.Id)
+                .Where(x => x.Id == otherPlan.Id)
                 .ExecuteDeleteAsync();
 
             await cleanup.BankAccountSettings

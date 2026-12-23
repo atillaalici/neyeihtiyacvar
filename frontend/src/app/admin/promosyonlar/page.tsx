@@ -13,7 +13,6 @@ import {
   Eye,
   Search,
   TicketPercent,
-  Users,
 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
@@ -42,7 +41,6 @@ type Campaign = {
   description: string | null;
   discountType: "percentage" | "fixed";
   discountValue: number;
-  planCode: string | null;
   quantity: number;
   startsAtUtc: string | null;
   expiresAtUtc: string | null;
@@ -61,7 +59,6 @@ type CodeItem = {
   description: string | null;
   discountType: "percentage" | "fixed";
   discountValue: number;
-  planCode: string | null;
   usedCount: number;
   usedAtUtc: string | null;
   expiresAtUtc: string | null;
@@ -81,7 +78,6 @@ type CampaignDetail = {
     description: string | null;
     discountType: "percentage" | "fixed";
     discountValue: number;
-    planCode: string | null;
     quantity: number;
     startsAtUtc: string | null;
     expiresAtUtc: string | null;
@@ -113,19 +109,12 @@ type CampaignDetail = {
     userId: string | null;
     userDisplayName: string | null;
     userEmail: string | null;
-    planCode: string;
     originalPrice: number;
     discountAmount: number;
     finalPrice: number;
     paymentStatus: string;
     usedAtUtc: string;
   }>;
-};
-
-const planLabels: Record<string, string> = {
-  kobi: "KOBİ",
-  avantaj: "Avantaj",
-  profesyonel: "Profesyonel",
 };
 
 const statusLabels: Record<string, string> = {
@@ -163,7 +152,6 @@ export default function AdminPromotionsPage() {
   const [discountType, setDiscountType] =
     useState<"percentage" | "fixed">("percentage");
   const [discountValue, setDiscountValue] = useState("100");
-  const [planCode, setPlanCode] = useState("kobi");
   const [quantity, setQuantity] = useState("100");
   const [startsAt, setStartsAt] = useState("");
   const [expiresAt, setExpiresAt] = useState("");
@@ -336,7 +324,7 @@ export default function AdminPromotionsPage() {
             description: null,
             discountType,
             discountValue: discount,
-            planCode: planCode === "all" ? null : planCode,
+            planCode: "kobi",
             quantity: count,
             startsAtUtc: startsAt
               ? new Date(startsAt).toISOString()
@@ -356,7 +344,7 @@ export default function AdminPromotionsPage() {
       }
 
       setMessage(
-        `${data.name}: ${data.generatedCount} tek kullanımlık kod oluşturuldu.`,
+        `${data.campaignName}: ${data.generatedCount} tek kullanımlık kod oluşturuldu.`,
       );
       setCampaignName("");
       setCampaignPrefix("");
@@ -662,16 +650,7 @@ export default function AdminPromotionsPage() {
                     className="h-10 rounded-xl border border-input bg-background px-3 text-sm"
                   />
 
-                  <select
-                    value={planCode}
-                    onChange={(event) => setPlanCode(event.target.value)}
-                    className="h-10 rounded-xl border border-input bg-background px-3 text-sm"
-                  >
-                    <option value="all">Tüm paketler</option>
-                    <option value="kobi">KOBİ</option>
-                    <option value="avantaj">Avantaj</option>
-                    <option value="profesyonel">Profesyonel</option>
-                  </select>
+                  <div className="flex h-10 items-center rounded-xl border border-input bg-background px-3 text-sm">KOBİ</div>
 
                   <input
                     type="number"
@@ -793,10 +772,7 @@ export default function AdminPromotionsPage() {
                     <div className="mt-1 text-xs text-muted-foreground">
                       {item.organizationName ?? "Bireysel"} ·{" "}
                       {item.campaignName ?? "Tek kod"} ·{" "}
-                      {item.planCode
-                        ? planLabels[item.planCode] ?? item.planCode
-                        : "Tüm paketler"}{" "}
-                      · {statusLabels[item.status] ?? item.status}
+                      {statusLabels[item.status] ?? item.status}
                     </div>
                   </div>
 
@@ -901,7 +877,6 @@ export default function AdminPromotionsPage() {
                       <tr className="border-b border-border text-xs text-muted-foreground">
                         <th className="p-2">Kişi / İşletme</th>
                         <th className="p-2">E-posta</th>
-                        <th className="p-2">Paket</th>
                         <th className="p-2">İndirim</th>
                         <th className="p-2">Tutar</th>
                         <th className="p-2">Durum</th>
@@ -919,10 +894,6 @@ export default function AdminPromotionsPage() {
                           </td>
                           <td className="p-2">
                             {usage.userEmail ?? "-"}
-                          </td>
-                          <td className="p-2">
-                            {planLabels[usage.planCode] ??
-                              usage.planCode}
                           </td>
                           <td className="p-2">
                             {usage.discountAmount.toLocaleString(

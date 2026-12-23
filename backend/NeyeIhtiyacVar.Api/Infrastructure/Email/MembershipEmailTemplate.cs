@@ -9,7 +9,6 @@ public static class MembershipEmailTemplate
         string recipientName,
         string message,
         string actionUrl,
-        bool isUpgrade = false,
         bool isRenewal = false)
     {
         static string Safe(string? value) =>
@@ -23,15 +22,11 @@ public static class MembershipEmailTemplate
             "membership_reminder_1";
 
         var label = isPayment
-            ? (isUpgrade
-                ? "PAKET YÜKSELTME VE ÖDEME BİLDİRİMİ"
-                : "YENİ İŞLETME VE ÖDEME BİLDİRİMİ")
+            ? "YENİ İŞLETME VE ÖDEME BİLDİRİMİ"
             : "AİLEMİZE HOŞ GELDİNİZ";
 
         var heading = isPayment
-            ? (isUpgrade
-                ? "Yeni bir paket yükseltme talebi var!"
-                : "Yeni bir işletme başvurusu var!")
+            ? "Yeni bir işletme başvurusu var!"
             : "Tebrikler! İşletmeniz Yayında";
 
         var button = isPayment

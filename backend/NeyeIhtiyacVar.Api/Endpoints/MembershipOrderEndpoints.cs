@@ -50,6 +50,13 @@ public static class MembershipOrderEndpoints
                     message = "Üyelik sözleşmesini kabul etmelisiniz."
                 });
 
+            if (request.LegalVersion != MembershipLegalVersion.Current)
+                return Results.Conflict(new
+                {
+                    message = "Sözleşmeler güncellendi. Sayfayı yenileyerek tekrar onaylayınız.",
+                    code = "legal_version_mismatch"
+                });
+
             if (!await db.Set<BillingInformation>().AsNoTracking()
                 .AnyAsync(x => x.UserId == userId))
                 return Results.BadRequest(new
@@ -99,10 +106,10 @@ public static class MembershipOrderEndpoints
 
             var planCode = request.PlanCode?.Trim().ToLowerInvariant();
 
-            if (string.IsNullOrWhiteSpace(planCode))
+            if (planCode != MembershipPlan.RegistrationCode)
                 return Results.BadRequest(new
                 {
-                    message = "Paket seçimi zorunludur."
+                    message = "Yeni üyelik için geçerli bir paket seçin."
                 });
 
             var plan = await db.MembershipPlans.AsNoTracking()
@@ -443,7 +450,7 @@ public static class MembershipOrderEndpoints
                     UserId = userId,
                     MembershipOrderId = order.Id,
                     DocumentCode = documentCode,
-                    DocumentVersion = "2026-11-25",
+                    DocumentVersion = MembershipLegalVersion.Current,
                     ActionType = "initial_membership",
                     PlanCode = plan.Code,
                     PlanName = plan.Name,
@@ -620,7 +627,8 @@ public sealed record CreateMembershipOrderRequest(
     string? PromotionCode,
     MembershipRegistrationDraft? RegistrationDraft,
     bool LegalAccepted,
-    decimal? ExpectedAmount = null);
+    decimal? ExpectedAmount = null,
+    string? LegalVersion = null);
 
 public sealed record MembershipRegistrationDraft(
     string BusinessName,

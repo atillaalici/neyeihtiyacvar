@@ -55,7 +55,8 @@ public static class AdminBusinessCreationEndpoints
         var plan = await db.MembershipPlans
             .AsNoTracking()
             .FirstOrDefaultAsync(x =>
-                x.Id == request.PlanId && x.IsActive);
+                x.Id == request.PlanId && x.IsActive &&
+                x.Code == MembershipPlan.RegistrationCode);
 
         if (plan is null)
             return Results.BadRequest(new

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using NeyeIhtiyacVar.Api.Domain;
 using NeyeIhtiyacVar.Api.Infrastructure;
 using NeyeIhtiyacVar.Api.Infrastructure.Membership;
 
@@ -15,7 +16,7 @@ public static class MembershipPlanEndpoints
         {
             var plans = await dbContext.MembershipPlans
                 .AsNoTracking()
-                .Where(x => x.IsActive)
+                .Where(x => x.IsActive && x.Code == MembershipPlan.RegistrationCode)
                 .OrderBy(x => x.SortOrder)
                 .ToListAsync();
 

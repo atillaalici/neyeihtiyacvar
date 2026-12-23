@@ -7,10 +7,10 @@ namespace NeyeIhtiyacVar.Api.Tests;
 public sealed class MembershipWorkLimitTests
 {
     [Theory]
-    [InlineData("kobi", 3)]
+    [InlineData("kobi", 5)]
     [InlineData("avantaj", 5)]
     [InlineData("profesyonel", null)]
-    public void Legacy_membership_limits_are_preserved(
+    public void Missing_snapshot_or_work_limit_uses_plan_default(
         string code, int? expected)
     {
         Assert.Equal(expected,
@@ -21,6 +21,7 @@ public sealed class MembershipWorkLimitTests
     }
 
     [Theory]
+    [InlineData("kobi", 3)]
     [InlineData("kobi", 5)]
     [InlineData("avantaj", 8)]
     [InlineData("profesyonel", 10)]
@@ -50,6 +51,9 @@ public sealed class MembershipWorkLimitTests
     public void Invalid_snapshot_does_not_grant_unlimited_access(
         string snapshot)
     {
+        Assert.Equal<int?>(0,
+            MembershipWorkLimitService.GetSnapshotLimit(
+                snapshot, "kobi"));
         Assert.Equal<int?>(0,
             MembershipWorkLimitService.GetSnapshotLimit(
                 snapshot, "profesyonel"));
@@ -139,7 +143,7 @@ public sealed class MembershipWorkLimitTests
         Assert.True(
             MembershipFeaturesSnapshotService.IsValid(legacy));
 
-        Assert.Equal<int?>(3,
+        Assert.Equal<int?>(5,
             MembershipWorkLimitService.GetSnapshotLimit(
                 legacy, plan.Code));
     }

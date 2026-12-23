@@ -1,3 +1,5 @@
+export const MEMBERSHIP_LEGAL_VERSION = "2.0";
+
 export type LegalSectionData = {
   title: string;
   paragraphs: string[];
@@ -288,13 +290,13 @@ export const legalDocuments: LegalDocumentData[] = [
     slug: "ucretli-isletme-uyeligi",
     title: "Ücretli İşletme Üyeliği ve Dijital Vitrin Sözleşmesi",
     summary:
-      "Neye İhtiyaç Var işletme paketlerinin satın alınması, kullanımı, süresi ve tarafların hak ve yükümlülükleri.",
+      "Neye İhtiyaç Var işletme üyeliğinin satın alınması, kullanımı, süresi ve tarafların hak ve yükümlülükleri.",
     sections: [
       {
         title: "Sürüm Bilgisi",
         paragraphs: [
-          "Sözleşme sürümü: 2026-11-25",
-          "Yürürlük tarihi: 25 Kasım 2026"
+          `Sözleşme sürümü: ${MEMBERSHIP_LEGAL_VERSION}`,
+          "Yürürlük tarihi: Yayın öncesinde belirlenecek"
         ]
       },
       {
@@ -307,7 +309,7 @@ export const legalDocuments: LegalDocumentData[] = [
       {
         title: "2. Sözleşmenin Konusu",
         paragraphs: [
-          "Bu sözleşmenin konusu, İşletmenin seçtiği yıllık Neye İhtiyaç Var dijital üyelik ve dijital vitrin paketinin sunulmasına ilişkin tarafların hak ve yükümlülüklerinin belirlenmesidir.",
+          "Bu sözleşmenin konusu, İşletmenin satın aldığı yıllık Neye İhtiyaç Var dijital üyelik ve dijital vitrin paketinin sunulmasına ilişkin tarafların hak ve yükümlülüklerinin belirlenmesidir.",
           "Satın alınan paket; İşletmenin Platformda dijital vitrin oluşturması, paket kapsamında tanımlanan hizmet veya kategori alanlarında görünürlük kazanması ve Platformun ilgili işletme özelliklerinden yararlanması için sunulan dijital platform hizmetidir."
         ]
       },
@@ -322,15 +324,15 @@ export const legalDocuments: LegalDocumentData[] = [
       {
         title: "4. Paket, Kapsam ve Fiyat",
         paragraphs: [
-          "İşletme, satın alma işlemini tamamlamadan önce seçtiği paketin adını, yıllık bedelini, paket kapsamında tanımlanan hizmet hakkını ve varsa uygulanmış promosyon veya indirimi ödeme veya kayıt tamamlama ekranında görür.",
-          "Platformda farklı kapsam ve fiyatlara sahip paketler sunulabilir. İşletme için geçerli paket ve bedel, işlemin tamamlandığı anda satın alma ekranında gösterilen ve işlem kaydında yer alan paket ve bedeldir. Platformda İşletmeye gösterilen paket fiyatları KDV dahil nihai tutarlardır.",
+          "İşletme, satın alma işlemini tamamlamadan önce KOBİ üyeliğinin adını, yıllık bedelini, paket kapsamında tanımlanan hizmet hakkını ve varsa uygulanmış promosyon veya indirimi ödeme veya kayıt tamamlama ekranında görür.",
+          "Platformda KOBİ yıllık işletme üyeliği sunulur. İşletme için geçerli paket ve bedel, işlemin tamamlandığı anda satın alma ekranında gösterilen ve işlem kaydında yer alan paket ve bedeldir. Platformda İşletmeye gösterilen paket fiyatları KDV dahil nihai tutarlardır.",
           "Promosyon kodu veya kampanya uygulanması halinde indirim tutarı ve ödenecek nihai tutar işlem tamamlanmadan önce gösterilir."
         ]
       },
       {
         title: "5. Üyelik Süresi ve Aktivasyon",
         paragraphs: [
-          "İşletme paketleri, satın alma veya promosyon kapsamında aksi açıkça belirtilmedikçe yıllık olarak sunulur.",
+          "İşletme üyeliği, satın alma veya promosyon kapsamında aksi açıkça belirtilmedikçe yıllık olarak sunulur.",
           "Üyelik dönemi, ilgili paket üyeliğinin sistemde aktive edildiği tarihten itibaren başlar. İşletme başvurusunun mevzuat, güvenlik, doğrulama veya Platform kuralları kapsamında incelemeye tabi tutulması halinde dijital vitrinin herkese açık yayımlanması ayrıca onay sürecine bağlı olabilir.",
           "Ücretin ödenmiş veya promosyonla sıfırlanmış olması, gerçeğe aykırı bilgi içeren ya da Platform kurallarına veya mevzuata aykırı bir işletme profilinin yayımlanmasını zorunlu kılmaz."
         ]
@@ -343,14 +345,11 @@ export const legalDocuments: LegalDocumentData[] = [
         ]
       },
       {
-        title: "7. Paket Değişikliği",
+        title: "7. Üyelik Kapsamı ve Kullanım Hakları",
         paragraphs: [
-          "İşletme, aktif üyelik süresi içerisinde mevcut paketini daha üst kapsamlı bir pakete yükseltebilir.",
-          "Paket yükseltme bedeli, mevcut üyeliğin kalan gün sayısı ve paketler arasındaki ücret farkı esas alınarak hesaplanır.",
-          "Promosyonlu üyeliklerde tahsil edilmemiş tutarlar ödenmiş bedel olarak mahsup edilmez.",
-          "Paket yükseltme bedeli işlem öncesinde İşletmeye gösterilir. Ödeme doğrulandıktan sonra yeni paket hakları aktif edilir.",
-          "Paket yükseltme işlemi mevcut üyeliğin bitiş tarihini değiştirmez.",
-          "Aktif üyelik süresince alt pakete geçiş yapılamaz. Mevzuattan doğan iptal, fesih ve iade hakları saklıdır."
+          "KOBİ üyeliği kapsamında sunulan hizmet grubu, alt hizmet ve diğer dijital vitrin hakları üyelik işlemi öncesinde İşletmeye bildirilir.",
+          "Üyelik kapsamı ve fiyatı, yeni üyelik ve yenileme işlemleri için Platform tarafından belirlenebilir.",
+          "Mevcut üyelik dönemine ilişkin sözleşmesel haklar ve emredici mevzuattan doğan haklar saklıdır."
         ]
       },
       {
@@ -365,10 +364,10 @@ export const legalDocuments: LegalDocumentData[] = [
         title: "9. Faturalandırma ve Ödeme",
         paragraphs: [
           "İşletme, sisteme kaydettiği fatura bilgilerinin doğru ve güncel olmasından sorumludur.",
-          "Ücretli üyelik ve paket yükseltme ödemeleri, Platform tarafından bildirilen banka hesabına Havale/EFT yoluyla gerçekleştirilir.",
+          "Ücretli üyelik ve üyelik yenileme ödemeleri, Platform tarafından bildirilen banka hesabına Havale/EFT yoluyla gerçekleştirilir.",
           "İşletme, banka transferinin açıklama kısmına kayıt sırasında bildirdiği işletme adını yazmalıdır.",
           "Ödeme, Platform Yönetimi tarafından banka hesap hareketleri üzerinden doğrulanır. Ödeme bildirimi tek başına ödeme onayı anlamına gelmez.",
-          "Yeni ücretli üyeliklerde ödeme doğrulaması ve işletme onayı sonrasında faturalandırma süreci başlatılır. Paket yükseltmelerinde tahsil edilen fark için ayrı fatura düzenlenir. Yasal fatura düzenleme süreleri saklıdır."
+          "Yeni ücretli üyeliklerde ödeme doğrulaması ve işletme onayı sonrasında faturalandırma süreci başlatılır. Üyelik yenilemelerinde tahsil edilen bedel için fatura düzenlenir. Yasal fatura düzenleme süreleri saklıdır."
         ]
       },
       {
@@ -384,9 +383,9 @@ export const legalDocuments: LegalDocumentData[] = [
       {
         title: "11. Otomatik Yenileme",
         paragraphs: [
-          "Üyelik paketleri, aktivasyon tarihinden itibaren 12 ay geçerlidir. İlk üyelik bedeli tek seferde tahsil edilir. Paket yükseltme işlemi mevcut üyelik bitiş tarihini değiştirmez.",
+          "Yıllık işletme üyeliği, aktivasyon tarihinden itibaren 12 ay geçerlidir. İlk üyelik bedeli tek seferde tahsil edilir.",
           "Üyelik süresi sonunda otomatik yenileme yapılmaz ve kayıtlı ödeme yönteminden otomatik tahsilat gerçekleştirilmez.",
-          "İşletme, üyelik süresi sona erdiğinde sunulan paketlerden dilediğini seçerek yeni bir üyelik satın alabilir."
+          "İşletme, üyeliğini yenileme işlemi sırasında bildirilen kapsam ve fiyat üzerinden yenileyebilir."
         ]
       },
       {
@@ -432,14 +431,14 @@ export const legalDocuments: LegalDocumentData[] = [
       {
         title: "Sürüm Bilgisi",
         paragraphs: [
-          "Politika sürümü: 2026-11-25",
-          "Yürürlük tarihi: 25 Kasım 2026"
+          `Politika sürümü: ${MEMBERSHIP_LEGAL_VERSION}`,
+          "Yürürlük tarihi: Yayın öncesinde belirlenecek"
         ]
       },
       {
         title: "1. Kapsam",
         paragraphs: [
-          "Bu politika, Neye İhtiyaç Var tarafından işletmelere sunulan ücretli veya promosyonlu yıllık dijital üyelik, dijital vitrin ve ilgili platform paketlerine ilişkin iptal ve iade süreçlerini açıklar.",
+          "Bu politika, Neye İhtiyaç Var tarafından işletmelere sunulan ücretli veya promosyonlu yıllık dijital üyelik, dijital vitrin ve ilgili platform hizmetlerine ilişkin iptal ve iade süreçlerini açıklar.",
           "Kullanıcı ile Platformdaki bir işletme arasında gerçekleştirilen asıl hizmete ilişkin ücret, kapora, iptal veya iade işlemleri bu politikanın kapsamında değildir; bunlar ilgili kullanıcı ile işletme arasındaki hukuki ve ticari ilişkiye tabidir."
         ]
       },
@@ -447,7 +446,7 @@ export const legalDocuments: LegalDocumentData[] = [
         title: "2. İptal veya İade Talebi Nasıl Yapılır?",
         paragraphs: [
           "İşletme iptal veya iade talebini destek@neyeihtiyacvar.com adresine ya da atilla.alici@hs01.kep.tr KEP adresine iletebilir.",
-          "Talebin hızlı değerlendirilebilmesi için işletme adı, hesapta kayıtlı e-posta veya telefon bilgisi, ilgili paket ve talebin kısa gerekçesi belirtilmelidir."
+          "Talebin hızlı değerlendirilebilmesi için işletme adı, hesapta kayıtlı e-posta veya telefon bilgisi, ilgili üyelik ve talebin kısa gerekçesi belirtilmelidir."
         ]
       },
       {
@@ -479,7 +478,7 @@ export const legalDocuments: LegalDocumentData[] = [
         ]
       },
       {
-        title: "7. Promosyon ve 0 TL Paketler",
+        title: "7. Promosyon ve 0 TL Üyelikler",
         paragraphs: [
           "Promosyon sonucunda ödenecek tutarın 0 TL olduğu üyeliklerde İşletmeden tahsil edilmiş bir üyelik bedeli bulunmadığından nakdi ücret iadesi yapılmaz.",
           "Kısmi indirim uygulanmış ücretli işlemlerde varsa iade değerlendirmesi, İşletmenin fiilen ödediği nihai tutar ve ilgili kampanya koşulları esas alınarak yapılır."

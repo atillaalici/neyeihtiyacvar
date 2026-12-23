@@ -1,5 +1,5 @@
 import Link from "next/link";
-import type { LegalDocumentData } from "@/components/legal/legal-data";
+import { MEMBERSHIP_LEGAL_VERSION, type LegalDocumentData } from "@/components/legal/legal-data";
 
 export function LegalDocument({ document }: { document: LegalDocumentData }) {
   return (
@@ -16,13 +16,13 @@ export function LegalDocument({ document }: { document: LegalDocumentData }) {
           <span className="rounded-full border bg-white px-3 py-1.5">
             {document.slug === "ucretli-isletme-uyeligi" ||
             document.slug === "iptal-iade-politikasi"
-              ? "Sürüm 2026-11-25"
+              ? `Sürüm ${MEMBERSHIP_LEGAL_VERSION}`
               : "Sürüm 1.0"}
           </span>
           <span className="rounded-full border bg-white px-3 py-1.5">
             {document.slug === "ucretli-isletme-uyeligi" ||
             document.slug === "iptal-iade-politikasi"
-              ? "Son Güncelleme: 25 Kasım 2026"
+              ? "Yerel geliştirme taslağı"
               : "Son Güncelleme: 11 Eylül 2026"}
           </span>
         </div>

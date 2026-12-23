@@ -8,7 +8,7 @@ public static class MembershipWorkLimitService
     {
         return planCode?.Trim().ToLowerInvariant() switch
         {
-            "kobi" => 3,
+            "kobi" => 5,
             "avantaj" => 5,
             "profesyonel" => null,
             _ => legacyServiceLimit switch

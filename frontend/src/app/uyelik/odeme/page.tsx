@@ -5,27 +5,25 @@ import { Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 
 import { useRouter, useSearchParams } from "next/navigation";
 import {
   BadgePercent,
-  Check,
   CheckCircle2,
-  CreditCard,
-  ShieldCheck,
   X,
 } from "lucide-react";
 
 import { SiteLayout } from "@/components/site/SiteLayout";
-import { MembershipPlanCards } from "@/components/membership/MembershipPlanCards";
+import Link from "next/link";
 import { apiBaseUrl } from "@/lib/api";
 import { getAccessToken, getStoredUser, updateStoredUser, type AuthUser } from "@/lib/auth";
 import {
+  MEMBERSHIP_LEGAL_VERSION,
   getLegalDocument,
   type LegalDocumentData,
 } from "@/components/legal/legal-data";
 
-type PlanCode = "kobi" | "avantaj" | "profesyonel";
+const planCode = "kobi";
 
 type MembershipPlanPrice = {
   id: string;
-  code: PlanCode;
+  code: string;
   name: string;
   description: string;
   annualPrice: number;
@@ -35,38 +33,6 @@ type MembershipPlanPrice = {
   campaignDiscountPercent: number;
   campaignDiscountAmount: number;
   serviceLimit: number;
-};
-
-
-type UpgradeOption = {
-  id: string;
-  code: string;
-  name: string;
-  annualPrice: number;
-  payableAmount: number;
-  currentPayableAmount?: number;
-  futurePayableAmount?: number;
-  hasFuturePeriod?: boolean;
-  serviceLimit: number;
-  remainingDays: number;
-  startsNewPeriod: boolean;
-};
-
-type UpgradeQuote = {
-  canUpgrade: boolean;
-  hasPendingOrder?: boolean;
-  membershipId: string;
-  currentPlan: {
-    id: string;
-    code: string;
-    name: string;
-    annualPrice: number;
-    serviceLimit: number;
-  };
-  startsAtUtc: string;
-  expiresAtUtc: string;
-  calculatedAtUtc: string;
-  options: UpgradeOption[];
 };
 
 
@@ -179,12 +145,37 @@ type First500Availability = {
   durationMonths?: number;
 };
 
-function MembershipPaymentContent() {
+function validCampaign(data: First500Availability) {
+  return data?.planCode === planCode &&
+    data.durationMonths === 12 &&
+    typeof data.annualPrice === "number" &&
+    Number.isFinite(data.annualPrice) && data.annualPrice > 0 &&
+    Number.isSafeInteger(data.remaining) && data.remaining >= 0 &&
+    data.available === (data.remaining > 0);
+}
+
+function PaymentRoute() {
+  const mode = useSearchParams().get("mode");
+  if (mode === "upgrade") {
+    return (
+      <SiteLayout>
+        <main className="section-shell py-16 text-center">
+          <h1 className="text-xl font-bold">Geçersiz işlem</h1>
+          <p className="mt-3">Üyelik bilgilerinizi hesabınızdan görüntüleyebilirsiniz.</p>
+          <Link href="/panel/uyeligim" className="mt-4 inline-block font-semibold text-primary">
+            Üyeliğimi görüntüle
+          </Link>
+        </main>
+      </SiteLayout>
+    );
+  }
+
+  const renewal = mode === "renewal";
+  return <MembershipPaymentContent key={renewal ? "renewal" : "registration"} isRenewalMode={renewal} />;
+}
+
+function MembershipPaymentContent({ isRenewalMode }: { isRenewalMode: boolean }) {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const isUpgradeMode = searchParams.get("mode") === "upgrade";
-  const isRenewalMode = searchParams.get("mode") === "renewal";
-  const isExistingMembershipMode = isUpgradeMode || isRenewalMode;
 
   const [renewalQuote, setRenewalQuote] = useState<RenewalQuote | null>(null);
   const [renewalLoading, setRenewalLoading] = useState(isRenewalMode);
@@ -237,69 +228,6 @@ function MembershipPaymentContent() {
     void loadRenewalQuote();
     return () => controller.abort();
   }, [isRenewalMode, router]);
-  const targetPlanId = searchParams.get("planId") ?? "";
-
-  const [upgradeQuote, setUpgradeQuote] =
-    useState<UpgradeQuote | null>(null);
-  const [upgradeLoading, setUpgradeLoading] = useState(isUpgradeMode);
-  const [upgradeError, setUpgradeError] = useState("");
-
-  const selectedUpgrade = upgradeQuote?.options.find(
-    option => option.id === targetPlanId
-  );
-
-  useEffect(() => {
-    if (!isUpgradeMode) return;
-
-    const controller = new AbortController();
-
-    async function loadUpgradeQuote() {
-      setUpgradeLoading(true);
-      setUpgradeError("");
-      setUpgradeQuote(null);
-
-      try {
-        const token = getAccessToken();
-
-        if (!token) {
-          router.replace("/giris");
-          return;
-        }
-
-        const response = await fetch(
-          `${apiBaseUrl}/api/membership-upgrades/options`,
-          {
-            headers: { Authorization: `Bearer ${token}` },
-            cache: "no-store",
-            signal: controller.signal,
-          }
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data.message || "Paket bilgileri alınamadı.");
-        }
-
-        if (!controller.signal.aborted) {
-          setUpgradeQuote(data);
-        }
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          setUpgradeError(error instanceof Error
-            ? error.message : "Paket bilgileri alınamadı.");
-        }
-      } finally {
-        if (!controller.signal.aborted) {
-          setUpgradeLoading(false);
-        }
-      }
-    }
-
-    void loadUpgradeQuote();
-    return () => controller.abort();
-  }, [isUpgradeMode, targetPlanId, router]);
-
 
   const [first500, setFirst500] = useState<First500Availability | null>(null);
   const [campaignChecking, setCampaignChecking] = useState(true);
@@ -406,54 +334,6 @@ function MembershipPaymentContent() {
     district: "",
   });
 
-  const planCode = useMemo<PlanCode>(() => {
-    const fromUrl = searchParams.get("paket")?.trim().toLowerCase();
-
-    if (
-      fromUrl === "kobi" ||
-      fromUrl === "avantaj" ||
-      fromUrl === "profesyonel"
-    ) {
-      return fromUrl;
-    }
-
-    if (typeof window !== "undefined") {
-      const stored = sessionStorage
-        .getItem("neyeihtiyacvar.selectedPlanCode")
-        ?.trim()
-        .toLowerCase();
-
-      if (
-        stored === "kobi" ||
-        stored === "avantaj" ||
-        stored === "profesyonel"
-      ) {
-        return stored;
-      }
-    }
-
-    return "kobi";
-  }, [searchParams]);
-
-  const paymentContext = JSON.stringify([
-    isUpgradeMode,
-    isRenewalMode,
-    targetPlanId,
-    planCode,
-  ]);
-
-  const [previousPaymentContext, setPreviousPaymentContext] =
-    useState(paymentContext);
-
-  if (previousPaymentContext !== paymentContext) {
-    setPreviousPaymentContext(paymentContext);
-    setPromoApplying(false);
-    setPromoCode("");
-    setPromoResult(null);
-    setPromoError("");
-    setLegalAccepted(false);
-  }
-
   useLayoutEffect(() => {
     sessionStorage.removeItem("neyeihtiyacvar.appliedPromotion");
 
@@ -461,14 +341,14 @@ function MembershipPaymentContent() {
       promoRequestRef.current?.abort();
       promoRequestRef.current = null;
     };
-  }, [paymentContext]);
+  }, []);
 
   const [livePlans, setLivePlans] = useState<MembershipPlanPrice[]>([]);
   const [plansLoading, setPlansLoading] = useState(true);
   const [plansError, setPlansError] = useState("");
 
   useEffect(() => {
-    if (isExistingMembershipMode) return;
+    if (isRenewalMode) return;
 
     const controller = new AbortController();
 
@@ -518,16 +398,16 @@ function MembershipPaymentContent() {
 
     void loadPlans();
     return () => controller.abort();
-  }, [isExistingMembershipMode, planCode]);
+  }, [isRenewalMode]);
 
   const livePlan = livePlans.find(item => item.code === planCode);
 
-  const giftMode = !isExistingMembershipMode && planCode === "kobi" && first500?.available === true;
-  const campaignPending = !isExistingMembershipMode && planCode === "kobi" && campaignChecking;
-  const campaignUnavailable = !isExistingMembershipMode && planCode === "kobi" && !campaignChecking && !giftMode;
+  const giftMode = !isRenewalMode && first500?.available === true;
+  const campaignPending = !isRenewalMode && campaignChecking;
+  const campaignUnavailable = !isRenewalMode && !campaignChecking && !first500;
 
   const registrationNames = useMemo(() => {
-    if (isExistingMembershipMode || typeof window === "undefined") {
+    if (isRenewalMode || typeof window === "undefined") {
       return { businessName: "", applicantName: "" };
     }
 
@@ -553,7 +433,7 @@ function MembershipPaymentContent() {
         getStoredUser()?.displayName?.trim() ||
         "",
     };
-  }, []);
+  }, [isRenewalMode]);
 
   useEffect(() => {
     const token = getAccessToken();
@@ -569,7 +449,7 @@ function MembershipPaymentContent() {
         sessionStorage.getItem("neyeihtiyacvar.businessRegistrationDraft") ??
         localStorage.getItem("neyeihtiyacvar.businessRegistrationDraft");
 
-      if (!isExistingMembershipMode && rawDraft) {
+      if (!isRenewalMode && rawDraft) {
         registrationDraft = JSON.parse(rawDraft);
       }
     } catch {
@@ -633,10 +513,10 @@ function MembershipPaymentContent() {
     })();
 
     return () => { cancelled = true; window.clearTimeout(profileTimer); };
-  }, []);
+  }, [isRenewalMode]);
 
   useEffect(() => {
-    if (isExistingMembershipMode) return;
+    if (isRenewalMode) return;
 
     const controller = new AbortController();
 
@@ -654,22 +534,13 @@ function MembershipPaymentContent() {
         const data = (await response.json()) as First500Availability;
         if (controller.signal.aborted) return;
 
-        if (
-          data.available === true &&
-          data.remaining > 0 &&
-          data.planCode === "kobi" &&
-          data.durationMonths === 12 &&
-          typeof data.annualPrice === "number"
-        ) {
-          setFirst500(data);
-          setCampaignError("");
-        } else {
-          setFirst500(null);
-          setCampaignError("İlk 500 işletme kampanyası şu anda kullanılamıyor. Ücretsiz kayıt için kampanya durumunu kontrol edin.");
-        }
+        if (!validCampaign(data)) throw new Error("Kampanya yanıtı geçersiz.");
+        setFirst500(data);
+        setCampaignError("");
       } catch {
         if (!controller.signal.aborted) {
-          setCampaignError("Ücretsiz paket bilgisi doğrulanamadı. Fatura bilgisi girmeden önce bağlantıyı kontrol edip sayfayı yenileyin.");
+          setFirst500(null);
+          setCampaignError("Kampanya bilgisi doğrulanamadı. Lütfen sayfayı yenileyin.");
         }
       } finally {
         if (!controller.signal.aborted) setCampaignChecking(false);
@@ -677,17 +548,10 @@ function MembershipPaymentContent() {
     })();
 
     return () => controller.abort();
-  }, [isExistingMembershipMode]);
+  }, [isRenewalMode]);
 
-  function changePlan(code: PlanCode) {
-    if (promoApplying || transferBusy || transferOrder) return;
-    sessionStorage.setItem("neyeihtiyacvar.selectedPlanCode", code);
-    router.replace(
-      `/uyelik/odeme?paket=${encodeURIComponent(code)}`,
-    );
-  }
   async function applyPromotionCode() {
-    if (!isExistingMembershipMode && (plansLoading || plansError || !livePlan)) {
+    if (!isRenewalMode && (plansLoading || plansError || !livePlan)) {
       setPromoError("Güncel paket bilgileri doğrulanamadı.");
       return;
     }
@@ -699,10 +563,6 @@ function MembershipPaymentContent() {
       return;
     }
 
-    if (isUpgradeMode && (!selectedUpgrade || !upgradeQuote?.canUpgrade)) {
-      setPromoError("Geçerli bir üst paket seçiniz.");
-      return;
-    }
     if (!billingSaved) {
       setPromoError("Önce fatura bilgilerini kaydetmelisin.");
       return;
@@ -726,7 +586,7 @@ function MembershipPaymentContent() {
     try {
       const token = getAccessToken();
 
-      if (isExistingMembershipMode && !token) {
+      if (isRenewalMode && !token) {
         router.replace("/giris");
         return;
       }
@@ -734,21 +594,17 @@ function MembershipPaymentContent() {
       const response = await fetch(
         isRenewalMode
           ? `${apiBaseUrl}/api/membership-renewals/validate-promotion`
-          : isUpgradeMode
-            ? `${apiBaseUrl}/api/membership-upgrades/validate-promotion`
-            : `${apiBaseUrl}/api/promotions/validate`,
+          : `${apiBaseUrl}/api/promotions/validate`,
         {
           method: "POST",
           signal: controller.signal,
           headers: {
             "Content-Type": "application/json",
-            ...(isExistingMembershipMode ? { Authorization: `Bearer ${token}` } : {}),
+            ...(isRenewalMode ? { Authorization: `Bearer ${token}` } : {}),
           },
           body: JSON.stringify(isRenewalMode
             ? { code: cleanCode }
-            : isUpgradeMode
-              ? { code: cleanCode, targetPlanId }
-              : { code: cleanCode, planCode }),
+            : { code: cleanCode, planCode }),
         },
       );
 
@@ -781,7 +637,7 @@ function MembershipPaymentContent() {
 
       setPromoResult(result);
 
-      if (isExistingMembershipMode) return;
+      if (isRenewalMode) return;
 
       sessionStorage.setItem(
         "neyeihtiyacvar.appliedPromotion",
@@ -809,7 +665,7 @@ function MembershipPaymentContent() {
   }
 
   async function completeFreeRegistration(autoCampaign = false) {
-    if (isExistingMembershipMode) return;
+    if (isRenewalMode) return;
 
     if (completingRegistration || transferLoading || transferBusy || transferOrder || promoApplying) return;
 
@@ -827,7 +683,7 @@ function MembershipPaymentContent() {
     }
 
     if (autoCampaign) {
-      if (planCode !== "kobi" || !first500?.available || first500.remaining <= 0) {
+      if (!first500?.available || first500.remaining <= 0) {
         setPromoError("Hediye kampanyası bu paket için kullanılamıyor.");
         return;
       }
@@ -907,13 +763,10 @@ function MembershipPaymentContent() {
         const availability =
           (await availabilityResponse.json()) as First500Availability;
 
-        if (
-          !availability.available ||
-          availability.remaining <= 0 ||
-          availability.planCode !== "kobi"
-        ) {
+        if (!validCampaign(availability) || !availability.available) {
           setFirst500(null);
-          setPromoError("Hediye kampanyasının kontenjanı dolmuş olabilir.");
+          setLegalAccepted(false);
+          setCampaignError("Ücretsiz kontenjan doğrulanamadı. Güncel koşulları görmek için sayfayı yenileyin.");
           return;
         }
       }
@@ -931,6 +784,7 @@ function MembershipPaymentContent() {
             planCode,
             ...draft,
             legalAccepted: true,
+            legalVersion: MEMBERSHIP_LEGAL_VERSION,
           }),
         },
       );
@@ -1116,12 +970,14 @@ function MembershipPaymentContent() {
       return;
     }
 
-    if (!isExistingMembershipMode && (plansLoading || plansError || !livePlan)) {
+    if (!isRenewalMode && (campaignPending || campaignUnavailable || giftMode)) return;
+
+    if (!isRenewalMode && (plansLoading || plansError || !livePlan)) {
       setPromoError("Güncel paket fiyatı doğrulanamadı.");
       return;
     }
 
-    if (!isExistingMembershipMode && promoResult &&
+    if (!isRenewalMode && promoResult &&
         promoResult.originalPrice !== livePlan?.effectiveAnnualPrice) {
       setPromoResult(null);
       setLegalAccepted(false);
@@ -1180,6 +1036,7 @@ function MembershipPaymentContent() {
                 renewalQuote.renewal.effectiveAnnualPrice,
               promotionCode: promoResult?.code ?? null,
               legalAccepted: true,
+              legalVersion: MEMBERSHIP_LEGAL_VERSION,
             }),
           },
         );
@@ -1188,43 +1045,6 @@ function MembershipPaymentContent() {
 
         if (!response.ok) {
           throw new Error(data?.message || "Yenileme siparişi oluşturulamadı.");
-        }
-
-        setTransferOrder(normalizeTransferOrder(data));
-        setTransferOpen(true);
-        return;
-      }
-
-      if (isUpgradeMode) {
-        if (!upgradeQuote?.canUpgrade || !selectedUpgrade || upgradeLoading || upgradeError) {
-          throw new Error("Paket yükseltme bilgileri doğrulanamadı.");
-        }
-
-        const response = await fetch(
-          `${apiBaseUrl}/api/membership-upgrades/orders`,
-          {
-            method: "POST",
-            headers: {
-              Authorization: `Bearer ${token}`,
-              "Content-Type": "application/json",
-            },
-            body: JSON.stringify({
-              membershipId: upgradeQuote.membershipId,
-              previousPlanId: upgradeQuote.currentPlan.id,
-              targetPlanId: selectedUpgrade.id,
-              membershipStartsAtUtc: upgradeQuote.startsAtUtc,
-              membershipExpiresAtUtc: upgradeQuote.expiresAtUtc,
-              expectedAmount: promoResult?.finalPrice ?? selectedUpgrade.payableAmount,
-              promotionCode: promoResult?.code ?? null,
-              legalAccepted: true,
-            }),
-          },
-        );
-
-        const data = await response.json();
-
-        if (!response.ok) {
-          throw new Error(data?.message || "Yükseltme siparişi oluşturulamadı.");
         }
 
         setTransferOrder(normalizeTransferOrder(data));
@@ -1260,6 +1080,7 @@ function MembershipPaymentContent() {
               serviceSlug: draft.serviceSlug ?? "",
             },
             legalAccepted: true,
+            legalVersion: MEMBERSHIP_LEGAL_VERSION,
           }),
         },
       );
@@ -1277,7 +1098,7 @@ function MembershipPaymentContent() {
       const message = error instanceof Error
         ? error.message : "Ödeme işlemi başlatılamadı.";
 
-      if (isExistingMembershipMode) {
+      if (isRenewalMode) {
         setTransferError(message);
       } else {
         setPromoError(message);
@@ -1357,21 +1178,19 @@ function MembershipPaymentContent() {
     <SiteLayout>
       <section className="section-shell py-5 sm:py-6">
         <div className="mx-auto max-w-2xl">
-          {!isExistingMembershipMode && <RegistrationProgress current={6} />}
+          {!isRenewalMode && <RegistrationProgress current={6} />}
 
           {!giftMode && !campaignPending && !campaignUnavailable ? (
           <div className="text-center">
             <p className="text-xs font-bold uppercase tracking-[0.14em] text-primary">
-              {isRenewalMode ? "ÜYELİK / YENİLEME" : isUpgradeMode ? "ÜYELİK / PAKET YÜKSELTME" : "ÜYELİK / SON ADIM"}
+              {isRenewalMode ? "ÜYELİK / YENİLEME" : "ÜYELİK / SON ADIM"}
             </p>
             <h1 className="mt-1 font-display text-2xl font-bold">
-              {isRenewalMode ? "Üyeliğinizi Yenileyin" : isUpgradeMode ? "Paketinizi Yükseltin" : "Paketini kontrol et"}
+              {isRenewalMode ? "Üyeliğinizi Yenileyin" : "Paketini kontrol et"}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               {isRenewalMode
                 ? "Fatura bilgilerinizi ve yeni üyelik döneminizi kontrol edin."
-                : isUpgradeMode
-                ? "Fatura bilgilerinizi ve yeni paketinizi kontrol edin."
                 : "Fatura bilgilerini tamamla ve üyelik işlemini onayla."}
             </p>
           </div>
@@ -1379,8 +1198,14 @@ function MembershipPaymentContent() {
           ) : null}
 
           <div className="mt-3 rounded-[22px] border border-border bg-card p-4 shadow-sm">
+            {!isRenewalMode && first500?.available === false && livePlan && (
+              <p className="rounded-xl bg-muted p-4 text-sm">
+                İlk 500 kampanyasında ücretsiz kontenjan kalmadı. Yıllık {livePlan.name} üyelik bedeli{" "}
+                <strong>{livePlan.effectiveAnnualPrice.toLocaleString("tr-TR")} TL</strong>.
+              </p>
+            )}
             {campaignPending ? (
-              <p role="status" className="rounded-xl bg-muted p-4 text-sm">Ücretsiz KOBİ paketi kontrol ediliyor...</p>
+              <p role="status" className="rounded-xl bg-muted p-4 text-sm">İlk 500 kampanyası kontrol ediliyor...</p>
             ) : null}
             {campaignUnavailable ? (
               <p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900">{campaignError}</p>
@@ -1698,7 +1523,7 @@ function MembershipPaymentContent() {
                 <button
                   type="button"
                   onClick={() => void applyPromotionCode()}
-                  disabled={promoApplying || !billingSaved || transferBusy || !!transferOrder || (isUpgradeMode && !upgradeQuote?.canUpgrade) || (isRenewalMode && (!renewalQuote?.canRenew || renewalLoading || !!renewalError))}
+                  disabled={promoApplying || !billingSaved || transferBusy || !!transferOrder || (isRenewalMode && (!renewalQuote?.canRenew || renewalLoading || !!renewalError))}
                   className="h-10 rounded-xl border border-border px-4 text-sm font-semibold transition hover:bg-muted disabled:cursor-not-allowed disabled:opacity-60"
                 >
                   {promoApplying ? "Kontrol..." : "Uygula"}
@@ -1718,7 +1543,7 @@ function MembershipPaymentContent() {
                         {promoResult.code} uygulandı
                       </div>
                       <div className="mt-1 text-xs">
-                        {isRenewalMode ? "Yenileme bedeli:" : isUpgradeMode ? "Yükseltme bedeli:" : "Birinci yıla özel paket fiyatı:"}{" "}
+                        {isRenewalMode ? "Yenileme bedeli:" : "Yıllık üyelik bedeli:"}{" "}
                         <span className="line-through">
                           {promoResult.originalPrice.toLocaleString("tr-TR")} TL
                         </span>
@@ -1834,107 +1659,7 @@ function MembershipPaymentContent() {
               </div>
             )}
 
-            {isUpgradeMode && (
-              <div className="mt-4 rounded-2xl border border-orange-200 bg-orange-50/60 p-4">
-                <h2 className="text-lg font-bold">Paket Yükseltme Özeti</h2>
-
-                {upgradeLoading ? (
-                  <p className="mt-3 text-sm">Paket bilgileri yükleniyor...</p>
-                ) : upgradeError ? (
-                  <p role="alert" className="mt-3 text-sm text-red-700">{upgradeError}</p>
-                ) : upgradeQuote && selectedUpgrade ? (
-                  <div className="mt-4 space-y-3 text-sm">
-                    <div className="flex justify-between gap-3">
-                      <span>Mevcut paket</span>
-                      <strong>{upgradeQuote.currentPlan.name}</strong>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span>Yeni paket</span>
-                      <strong>{selectedUpgrade.name}</strong>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span>Hizmet hakkı</span>
-                      <strong>
-                        {upgradeQuote.currentPlan.serviceLimit} → {selectedUpgrade.serviceLimit}
-                      </strong>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span>Üyelik dönemi</span>
-                      <strong>
-                        {selectedUpgrade.startsNewPeriod
-                          ? "Yeni 12 ay"
-                          : `${selectedUpgrade.remainingDays} gün`}
-                      </strong>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <span>Yeni paketin yıllık bedeli</span>
-                      <strong>{selectedUpgrade.annualPrice.toLocaleString("tr-TR", {
-                        style: "currency", currency: "TRY"
-                      })}</strong>
-                    </div>
-                    {selectedUpgrade.hasFuturePeriod && (
-                      <div className="space-y-3 rounded-xl border border-orange-200 p-3">
-                        <div className="flex justify-between gap-3">
-                          <span>Mevcut dönem yükseltme farkı</span>
-                          <strong>
-                            {selectedUpgrade.currentPayableAmount?.toLocaleString("tr-TR", {
-                              style: "currency", currency: "TRY"
-                            })}
-                          </strong>
-                        </div>
-                        <div className="flex justify-between gap-3">
-                          <span>Sonraki dönem yükseltme farkı</span>
-                          <strong>
-                            {selectedUpgrade.futurePayableAmount?.toLocaleString("tr-TR", {
-                              style: "currency", currency: "TRY"
-                            })}
-                          </strong>
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          Her iki üyelik döneminiz yeni pakete yükseltilecek.
-                          Başlangıç ve bitiş tarihleri korunacaktır.
-                        </p>
-                      </div>
-                    )}
-                    {promoResult && (
-                      <div className="flex justify-between gap-3 text-green-700">
-                        <span>Promosyon indirimi ({promoResult.code})</span>
-                        <strong>
-                          -{promoResult.discountAmount.toLocaleString("tr-TR", {
-                            style: "currency", currency: "TRY"
-                          })}
-                        </strong>
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between gap-3 border-t border-orange-200 pt-3">
-                      <div>
-                        <strong>Ödenecek Toplam</strong>
-                        <p className="text-xs text-muted-foreground">KDV dahil</p>
-                      </div>
-                      <strong className="text-2xl text-orange-600">
-                        {(promoResult?.finalPrice ?? selectedUpgrade.payableAmount).toLocaleString("tr-TR", {
-                          style: "currency", currency: "TRY"
-                        })}
-                      </strong>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {selectedUpgrade.startsNewPeriod
-                        ? "Yeni üyelik döneminiz ödeme onayından itibaren başlayacaktır."
-                        : `Mevcut üyelik bitiş tarihiniz korunacaktır: ${new Date(upgradeQuote.expiresAtUtc).toLocaleDateString("tr-TR")}.`}
-                    </p>
-                    <p className="text-xs text-muted-foreground">
-                      Mevcut işletme bilgileriniz korunacaktır.
-                    </p>
-                  </div>
-                ) : (
-                  <p role="alert" className="mt-3 text-sm text-red-700">
-                    Seçilen paket yükseltme için uygun değil.
-                  </p>
-                )}
-              </div>
-            )}
-
-            {!isExistingMembershipMode && livePlan && !plansLoading && !plansError && !giftMode && !campaignPending && !campaignUnavailable && billingSaved ? (
+            {!isRenewalMode && livePlan && !plansLoading && !plansError && !giftMode && !campaignPending && !campaignUnavailable && billingSaved ? (
               <div className="mt-4 rounded-2xl border border-orange-200 bg-orange-50/60 p-4">
                 <div className="text-sm font-black text-slate-950">
                   Sipariş Özeti
@@ -2010,7 +1735,7 @@ function MembershipPaymentContent() {
               </div>
             ) : null}
 
-            {!isExistingMembershipMode && planCode === "kobi" && first500?.available ? (
+            {!isRenewalMode && first500?.available ? (
               <div className="mt-4 overflow-hidden rounded-[22px] border-2 border-emerald-300 bg-gradient-to-br from-emerald-50 via-white to-teal-50 p-5 shadow-sm">
                 <div className="flex items-center justify-between gap-3">
                   <span className="rounded-full bg-emerald-700 px-3 py-1 text-[11px] font-black text-white">
@@ -2073,26 +1798,6 @@ function MembershipPaymentContent() {
               </div>
             ) : null}
 
-            {giftMode && !transferOrder && !completingRegistration ? (
-              <div className="mt-5">
-                <h2 className="mb-3 text-center font-display text-lg font-bold">
-                  Daha fazla hizmet alanına mı ihtiyacınız var?
-                </h2>
-
-                <MembershipPlanCards
-                  paymentMode
-                  onSelect={(code) => {
-                    if (code !== "avantaj" && code !== "profesyonel") return;
-                    setLegalAccepted(false);
-                    setPromoCode("");
-                    setPromoResult(null);
-                    setPromoError("");
-                    changePlan(code);
-                  }}
-                />
-              </div>
-            ) : null}
-
             <div className="mt-4 rounded-xl border border-border bg-muted/30 p-4">
               <label className="flex cursor-pointer items-start gap-3">
                 <input
@@ -2143,7 +1848,7 @@ function MembershipPaymentContent() {
             <div className="mt-3 flex items-center justify-between gap-3 border-t border-border pt-3">
               <button
                 type="button"
-                onClick={() => isExistingMembershipMode ? router.push("/panel/uyeligim") : router.back()}
+                onClick={() => isRenewalMode ? router.push("/panel/uyeligim") : router.back()}
                 className="rounded-xl border border-border px-4 py-2 text-sm font-semibold transition hover:bg-muted"
               >
                 Geri
@@ -2179,7 +1884,7 @@ function MembershipPaymentContent() {
                     transferBusy ||
                     transferLoading ||
                     promoApplying ||
-                    (!transferOrder && !isExistingMembershipMode && (
+                    (!transferOrder && !isRenewalMode && (
                       plansLoading ||
                       !!plansError ||
                       !livePlan
@@ -2189,12 +1894,6 @@ function MembershipPaymentContent() {
                        !renewalQuote?.canRenew ||
                        !!renewalError
                      )) ||
-                    (isUpgradeMode && (
-                      upgradeLoading ||
-                      !selectedUpgrade ||
-                      !upgradeQuote?.canUpgrade ||
-                      !!upgradeError
-                    )) ||
                     billingSaving ||
                     !billingSaved ||
                     !legalAccepted
@@ -2205,7 +1904,7 @@ function MembershipPaymentContent() {
                     ? "Hazırlanıyor..."
                     : billingSaving
                       ? "Kaydediliyor..."
-                      : isRenewalMode ? "Yenileme Ödemesine Geç" : isUpgradeMode ? "Yükseltme Ödemesine Geç" : "Ödemeye Geç"}
+                      : isRenewalMode ? "Yenileme Ödemesine Geç" : "Ödemeye Geç"}
                 </button>
               )}
             </div>
@@ -2214,7 +1913,7 @@ function MembershipPaymentContent() {
         </div>
       </section>
 
-      {!isExistingMembershipMode && !transferOrder && (plansLoading || plansError || !livePlan) && (
+      {!isRenewalMode && !transferOrder && (plansLoading || plansError || !livePlan) && (
         <div role="status" className="section-shell py-3 text-sm text-red-700">
           {plansLoading
             ? "Güncel paket bilgileri yükleniyor..."
@@ -2534,7 +2233,7 @@ function MembershipPaymentContent() {
 export default function MembershipPaymentPage() {
   return (
     <Suspense>
-      <MembershipPaymentContent />
+      <PaymentRoute />
     </Suspense>
   );
 }

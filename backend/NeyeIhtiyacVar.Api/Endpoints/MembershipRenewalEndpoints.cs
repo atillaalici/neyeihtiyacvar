@@ -68,6 +68,12 @@ public static class MembershipRenewalEndpoints
 
         var plan = membership.Plan;
 
+        if (plan.Code != MembershipPlan.RegistrationCode)
+            return Results.Conflict(new
+            {
+                message = "Üyelik bilgilerinizin güncellenmesi gerekiyor. Destek ekibiyle iletişime geçiniz."
+            });
+
         var expiresAt = membership.ExpiresAtUtc
             ?? membership.StartsAtUtc.AddYears(1);
 
@@ -194,6 +200,12 @@ public static class MembershipRenewalEndpoints
 
         var plan = membership.Plan;
 
+        if (plan.Code != MembershipPlan.RegistrationCode)
+            return Results.Conflict(new
+            {
+                message = "Üyelik bilgilerinizin güncellenmesi gerekiyor. Destek ekibiyle iletişime geçiniz."
+            });
+
         var pricing = MembershipPlanPricingService.Calculate(plan, now);
 
         if (!plan.IsActive || pricing.EffectiveAnnualPrice <= 0m)
@@ -241,7 +253,8 @@ public static class MembershipRenewalEndpoints
         DateTime MembershipExpiresAtUtc,
         decimal ExpectedAmount,
         bool LegalAccepted,
-        string? PromotionCode = null);
+        string? PromotionCode = null,
+    string? LegalVersion = null);
 
     private static async Task<IResult> CreateRenewalOrderAsync(
         CreateRenewalOrderRequest request,
@@ -258,6 +271,13 @@ public static class MembershipRenewalEndpoints
             return Results.BadRequest(new
             {
                 message = "Üyelik sözleşmesini kabul etmelisiniz."
+            });
+
+        if (request.LegalVersion != MembershipLegalVersion.Current)
+            return Results.Conflict(new
+            {
+                message = "Sözleşmeler güncellendi. Sayfayı yenileyerek tekrar onaylayınız.",
+                code = "legal_version_mismatch"
             });
 
         await using var transaction =
@@ -329,6 +349,12 @@ public static class MembershipRenewalEndpoints
             });
 
         var plan = membership.Plan;
+
+        if (plan.Code != MembershipPlan.RegistrationCode)
+            return Results.Conflict(new
+            {
+                message = "Üyelik bilgilerinizin güncellenmesi gerekiyor. Destek ekibiyle iletişime geçiniz."
+            });
         var pricing = MembershipPlanPricingService.Calculate(plan, now);
 
         if (!plan.IsActive || pricing.EffectiveAnnualPrice <= 0m)
@@ -469,7 +495,7 @@ public static class MembershipRenewalEndpoints
                 UserId = userId,
                 MembershipOrderId = order.Id,
                 DocumentCode = documentCode,
-                DocumentVersion = "2026-11-25",
+                DocumentVersion = MembershipLegalVersion.Current,
                 ActionType = "membership_renewal",
                 PlanCode = plan.Code,
                 PlanName = plan.Name,

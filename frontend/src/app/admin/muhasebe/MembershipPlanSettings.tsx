@@ -212,9 +212,8 @@ export default function MembershipPlanSettings() {
           Paket ve Kampanya Ayarları
         </h2>
         <p className="mt-1 text-sm text-muted-foreground">
-          Üyelik paketlerini, yıllık satış fiyatlarını,
-          kampanyaları ve paket haklarını yönetin.
-          Fiyatlar KDV dahildir.
+          KOBİ üyeliğinin yıllık satış fiyatını, kampanyasını ve haklarını yönetin.
+          Fiyata KDV dahildir.
         </p>
       </div>
 
@@ -231,9 +230,9 @@ export default function MembershipPlanSettings() {
       )}
 
       {loading ? (
-        <p className="text-sm">Paketler yükleniyor...</p>
+        <p className="text-sm">Paket yükleniyor...</p>
       ) : (
-        <div className="grid gap-4 xl:grid-cols-3">
+        <div className="mx-auto grid max-w-2xl gap-4">
           {plans.map(plan => {
             const discount = Math.round(
               plan.annualPrice * plan.campaignDiscountPercent
@@ -443,6 +442,7 @@ export default function MembershipPlanSettings() {
                       <input
                         type="checkbox"
                         checked={plan.isActive}
+                        disabled={plan.isActive}
                         onChange={e => update(plan.id, "isActive", e.target.checked)}
                       />
                       Paket satışa açık

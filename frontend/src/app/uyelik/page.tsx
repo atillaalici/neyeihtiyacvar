@@ -13,7 +13,7 @@ import { MembershipPlanCards } from "@/components/membership/MembershipPlanCards
 export default function MembershipPage() {
   return (
     <SiteLayout>
-      <main className="relative overflow-hidden bg-background">
+      <div className="relative overflow-hidden bg-background">
         <div className="pointer-events-none absolute -left-24 top-16 size-80 rounded-full bg-orange-500/8 blur-3xl" />
         <div className="pointer-events-none absolute -right-20 top-80 size-96 rounded-full bg-sky-500/8 blur-3xl" />
 
@@ -25,15 +25,14 @@ export default function MembershipPage() {
             </div>
 
             <h1 className="mt-4 font-display text-3xl font-bold tracking-tight text-foreground sm:text-4xl xl:text-5xl">
-              Yıllık üyeliğini seç.
+              Yıllık KOBİ üyeliği.
               <span className="block text-orange-500">İşine odaklan.</span>
             </h1>
 
             <p className="mx-auto mt-4 max-w-2xl text-sm leading-6 text-muted-foreground sm:text-base sm:leading-7 xl:text-lg">
               Teklif başına ücret yok. Komisyon yok. Sürpriz maliyet yok.
               Ödediğiniz tutar yıllık dijital üyelik ve dijital vitrin hizmetiniz içindir.
-              İhtiyacınıza uygun paketi seçin, hizmet haklarınızı üyelik süreniz
-              boyunca istediğiniz zaman kullanın.
+              Hizmet haklarınızı üyelik süreniz boyunca istediğiniz zaman kullanın.
             </p>
           </div>
 
@@ -56,7 +55,7 @@ export default function MembershipPage() {
 
 
         </section>
-      </main>
+      </div>
     </SiteLayout>
   );
 }

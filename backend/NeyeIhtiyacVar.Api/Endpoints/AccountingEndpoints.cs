@@ -9,6 +9,27 @@ namespace NeyeIhtiyacVar.Api.Endpoints;
 
 public static class AccountingEndpoints
 {
+    // Liste ve Excel aynı özeti kullanır. Sipariş ve fatura kayıtları değişmez.
+    private static string OperationType(string? type) => type switch
+    {
+        "initial" => "initial",
+        "renewal" => "renewal",
+        _ => "membership"
+    };
+
+    private static string ServiceSummary(string? code, string? type, string? description)
+    {
+        if (code != MembershipPlan.RegistrationCode || type is not ("initial" or "renewal"))
+            return "Dijital üyelik hizmeti";
+
+        return string.IsNullOrWhiteSpace(description)
+            ? "Yıllık dijital üyelik ve vitrin hizmeti"
+            : description;
+    }
+
+    private static IQueryable<MembershipPlan> ActiveMembershipPlans(AppDbContext db) =>
+        db.MembershipPlans.Where(p => p.Code == MembershipPlan.RegistrationCode && p.IsActive);
+
     public static void MapAccountingEndpoints(this WebApplication app)
     {
         var group = app.MapGroup("/api/admin/accounting")
@@ -18,6 +39,7 @@ public static class AccountingEndpoints
         {
             var plans = await db.MembershipPlans
                 .AsNoTracking()
+                .Where(x => x.Code == MembershipPlan.RegistrationCode)
                 .OrderBy(x => x.SortOrder)
                 .ToListAsync();
 
@@ -120,7 +142,7 @@ public static class AccountingEndpoints
                 """LOCK TABLE "MembershipPlans" IN SHARE ROW EXCLUSIVE MODE""");
 
             var plan = await db.MembershipPlans
-                .FirstOrDefaultAsync(x => x.Id == id);
+                .FirstOrDefaultAsync(x => x.Id == id && x.Code == MembershipPlan.RegistrationCode);
 
             if (plan is null)
                 return Results.NotFound(new
@@ -143,12 +165,10 @@ public static class AccountingEndpoints
                     message = "Eski bekleyen siparişler incelenmeden paket ayarları değiştirilemez."
                 });
 
-            if (!request.IsActive &&
-                !await db.MembershipPlans.AnyAsync(x =>
-                    x.Id != id && x.IsActive))
+            if (!request.IsActive)
                 return Results.BadRequest(new
                 {
-                    message = "En az bir paket aktif kalmalıdır."
+                    message = "KOBİ üyeliği aktif kalmalıdır."
                 });
 
             var previous = JsonSerializer.SerializeToElement(plan);
@@ -218,8 +238,10 @@ public static class AccountingEndpoints
                     x.InvoiceNumber,
                     x.InvoiceDate,
                     x.BillingSnapshotJson,
-                    x.ServiceDescription,
-                    x.MembershipOrder.UpgradeStartsNewPeriod,
+                    serviceSummary = ServiceSummary(
+                        x.MembershipOrder.PlanCodeSnapshot,
+                        x.MembershipOrder.OrderType,
+                        x.ServiceDescription),
                     x.NetAmount,
                     x.VatRate,
                     x.VatAmount,
@@ -230,8 +252,7 @@ public static class AccountingEndpoints
                     x.CreatedAtUtc,
                     x.IssuedAtUtc,
                     x.MembershipOrder.ProviderId,
-                    x.MembershipOrder.OrderType,
-                    x.MembershipOrder.PlanNameSnapshot,
+                    orderType = OperationType(x.MembershipOrder.OrderType),
                     x.MembershipOrder.PaidAtUtc
                 })
                 .ToListAsync();
@@ -246,6 +267,8 @@ public static class AccountingEndpoints
 
         group.MapGet("/payments", async (AppDbContext db) =>
         {
+            var activePlans = ActiveMembershipPlans(db);
+            var unreceived = UnreceivedCandidates(db, DateTime.UtcNow);
             var payments = await db.MembershipOrders
                 .AsNoTracking()
                 .Where(x => x.PaymentProvider == "bank_transfer" &&
@@ -256,17 +279,15 @@ public static class AccountingEndpoints
                     orderId = x.Id,
                     x.UserId,
                     x.ProviderId,
-                    x.OrderType,
-                    x.PlanCodeSnapshot,
-                    x.PlanNameSnapshot,
-                    x.UpgradeStartsNewPeriod,
-                    previousPlanName = db.MembershipPlans
-                        .Where(p => p.Id == x.PreviousPlanId)
-                        .Select(p => p.Name)
-                        .FirstOrDefault(),
+                    orderType = OperationType(x.OrderType),
+                    x.UpdatedAtUtc,
+                    canMarkUnreceived = unreceived.Any(candidate => candidate.Id == x.Id),
+                    canReview = x.Status == "pending" && x.PaymentStatus == "reported" &&
+                        (x.OrderType == "initial" || x.OrderType == "renewal") &&
+                        x.PlanCodeSnapshot == MembershipPlan.RegistrationCode &&
+                        activePlans.Any(p => p.Id == x.PlanId),
                     x.ListAnnualPriceSnapshot,
                     x.EffectiveAnnualPriceSnapshot,
-                    x.CampaignNameSnapshot,
                     x.CampaignDiscountPercentSnapshot,
                     x.CampaignDiscountAmountSnapshot,
                     x.OriginalAmount,
@@ -289,6 +310,8 @@ public static class AccountingEndpoints
             return Results.Ok(new { payments });
         });
 
+        group.MapPost("/payments/{id:guid}/not-received", MarkUnreceivedAsync);
+
         group.MapPost("/payments/{id:guid}/approve",
             ApproveBankTransferAsync);
 
@@ -309,7 +332,12 @@ public static class AccountingEndpoints
 
             return Results.Ok(new
             {
-                settings = settings ?? new InvoiceSettings()
+                settings = new
+                {
+                    VatRate = settings?.VatRate,
+                    MembershipDescription = settings?.MembershipDescription
+                        ?? new InvoiceSettings().MembershipDescription
+                }
             });
         });
 
@@ -321,13 +349,8 @@ public static class AccountingEndpoints
             var membershipDescription =
                 request.MembershipDescription?.Trim() ?? "";
 
-            var upgradeDescription =
-                request.UpgradeDescription?.Trim() ?? "";
-
             if (membershipDescription.Length == 0 ||
-                membershipDescription.Length > 250 ||
-                upgradeDescription.Length == 0 ||
-                upgradeDescription.Length > 250)
+                membershipDescription.Length > 250)
             {
                 return Results.BadRequest(new
                 {
@@ -366,8 +389,7 @@ public static class AccountingEndpoints
                 : JsonSerializer.Serialize(new
                 {
                     settings.VatRate,
-                    settings.MembershipDescription,
-                    settings.UpgradeDescription
+                    settings.MembershipDescription
                 });
 
             if (settings is null)
@@ -380,7 +402,6 @@ public static class AccountingEndpoints
 
             settings.VatRate = request.VatRate;
             settings.MembershipDescription = membershipDescription;
-            settings.UpgradeDescription = upgradeDescription;
             settings.UpdatedByUserId = adminId;
             settings.UpdatedAtUtc = now;
 
@@ -399,8 +420,7 @@ public static class AccountingEndpoints
                     Current = new
                     {
                         settings.VatRate,
-                        settings.MembershipDescription,
-                        settings.UpgradeDescription
+                        settings.MembershipDescription
                     }
                 }),
                 CreatedAtUtc = now
@@ -409,7 +429,14 @@ public static class AccountingEndpoints
             await db.SaveChangesAsync();
             await transaction.CommitAsync();
 
-            return Results.Ok(new { settings });
+            return Results.Ok(new
+            {
+                settings = new
+                {
+                    settings.VatRate,
+                    settings.MembershipDescription
+                }
+            });
         });
 
         group.MapPut("/bank-account", async (
@@ -482,6 +509,108 @@ public static class AccountingEndpoints
         });
     }
 
+    private const string ExpiryEvent = "membership_order_expired";
+
+    // Süre dolmuş olmalı. Banka kontrolü ayrıca yönetici tarafından doğrulanır.
+    // Eski planlar için de geçerli. Ödeme onayı ayrı kurallara tabidir.
+    private static IQueryable<MembershipOrder> UnreceivedCandidates(AppDbContext db, DateTime now) =>
+        db.MembershipOrders.Where(o =>
+            o.Status == "pending" && o.OrderType == "initial" &&
+            o.PaymentProvider == "bank_transfer" && o.FinalAmount > 0 && o.Currency == "TRY" &&
+            o.ExpiresAtUtc != null && o.ExpiresAtUtc <= now &&
+            ((o.PaymentStatus == "reported" && o.PaymentReportedAtUtc != null) ||
+             (o.PaymentStatus == "awaiting_transfer" && o.PaymentReportedAtUtc == null)) &&
+            o.PaymentReference == null && o.PaidAtUtc == null && o.CompletedAtUtc == null &&
+            o.PaymentReviewedAtUtc == null && o.PaymentReviewedByUserId == null &&
+            o.PaymentReviewNote == null && o.ProviderId == null &&
+            o.RenewalMembershipId == null && o.UpgradeMembershipId == null &&
+            o.User.IsActive && o.User.DeletedAtUtc == null &&
+            o.User.EmailVerifiedAtUtc != null && o.User.Email.Trim() != "" &&
+            !db.Providers.Any(p => p.OwnerUserId == o.UserId) &&
+            !db.ProviderMemberships.Any(m => m.UserId == o.UserId && m.IsActive) &&
+            !db.Invoices.Any(i => i.MembershipOrderId == o.Id) &&
+            !db.EmailOutbox.Any(e => e.MembershipOrderId == o.Id && e.EventType == ExpiryEvent));
+
+    private sealed record UnreceivedRequest(
+        bool BankChecked, string ExpectedPaymentStatus, DateTime ExpectedUpdatedAtUtc);
+
+    private static async Task<IResult> MarkUnreceivedAsync(
+        Guid id, UnreceivedRequest request, ClaimsPrincipal principal, AppDbContext db,
+        CancellationToken cancellationToken)
+    {
+        if (!Guid.TryParse(principal.FindFirstValue(ClaimTypes.NameIdentifier)
+            ?? principal.FindFirstValue("sub"), out var adminId))
+            return Results.Unauthorized();
+
+        if (!request.BankChecked || request.ExpectedUpdatedAtUtc.Kind != DateTimeKind.Utc ||
+            request.ExpectedPaymentStatus is not ("reported" or "awaiting_transfer"))
+            return Results.BadRequest(new { message = "Banka kontrolünü ve sipariş bilgilerini doğrulayın." });
+
+        var userId = await db.MembershipOrders.AsNoTracking()
+            .Where(x => x.Id == id).Select(x => (Guid?)x.UserId)
+            .SingleOrDefaultAsync(cancellationToken);
+        if (!userId.HasValue)
+            return Results.NotFound();
+
+        await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
+        // Ödeme onayıyla aynı kilit sırası. Beklerken değişen sipariş için bildirim oluşturulmaz.
+        var users = await db.Users
+            .FromSqlInterpolated($@"SELECT * FROM ""Users"" WHERE ""Id"" = {userId.Value} FOR UPDATE")
+            .AsNoTracking().ToListAsync(cancellationToken);
+        var user = users.SingleOrDefault();
+        var orders = await db.MembershipOrders
+            .FromSqlInterpolated($@"SELECT * FROM ""MembershipOrders"" WHERE ""Id"" = {id} FOR UPDATE")
+            .ToListAsync(cancellationToken);
+        var order = orders.SingleOrDefault();
+        var now = DateTime.UtcNow;
+        if (user is null || string.IsNullOrWhiteSpace(user.Email) ||
+            order is null || order.UserId != user.Id ||
+            order.PaymentStatus != request.ExpectedPaymentStatus ||
+            order.UpdatedAtUtc != request.ExpectedUpdatedAtUtc ||
+            !await UnreceivedCandidates(db, now).AnyAsync(o => o.Id == id, cancellationToken))
+            return Results.Conflict(new
+            {
+                message = "Sipariş değişti veya işlem için uygun değil. Listeyi yenileyin."
+            });
+
+        // Ödeme bildirimini, tutarı ve önceki belgeleri koru. Otomatik süre sonu ile aynı tekil olay.
+        order.Status = "expired";
+        order.PaymentReviewedAtUtc = now;
+        order.PaymentReviewedByUserId = adminId;
+        order.PaymentReviewNote = "Banka hareketleri kontrol edildi. Ödeme ulaşmadı.";
+        order.UpdatedAtUtc = now;
+        db.EmailOutbox.Add(new EmailOutbox
+        {
+            EventType = ExpiryEvent,
+            MembershipOrderId = id,
+            RecipientUserId = user.Id,
+            ToEmail = user.Email.Trim(),
+            RecipientName = user.DisplayName,
+            Subject = "İşletme kaydınız hakkında",
+            Heading = "İşletme kaydınız tamamlanamadı",
+            Message = "İşletme kaydınız için beklenen ödeme banka hesabımıza ulaşmadığı için " +
+                "işletme kaydınızı tamamlayamadık.\n\n" +
+                "Kullanıcı hesabınız aktif. Mevcut giriş bilgilerinizle Neye İhtiyaç Var’ı " +
+                "kullanmaya devam edebilirsiniz.\n\n" +
+                "Ödemeyi yaptıysanız tekrar ödeme yapmadan önce destek@neyeihtiyacvar.com " +
+                "adresinden bize ulaşın."
+        });
+        db.AdminAuditLogs.Add(new AdminAuditLog
+        {
+            AdminUserId = adminId,
+            AdminEmail = principal.FindFirstValue(ClaimTypes.Email) ?? principal.Identity?.Name ?? "unknown",
+            Action = "accounting.payment.not_received",
+            EntityType = "membership_order",
+            EntityId = id.ToString(),
+            EntityName = "İşletme kaydı",
+            Details = "Banka kontrolü sonrası sipariş kapatıldı. Bildirim kuyruğa alındı.",
+            CreatedAtUtc = now
+        });
+        await db.SaveChangesAsync(cancellationToken);
+        await transaction.CommitAsync(cancellationToken);
+        return Results.Ok(new { closed = true, emailQueued = true });
+    }
+
     private static async Task<IResult> ApproveBankTransferAsync(
         Guid id,
         ApproveBankTransferRequest request,
@@ -537,6 +666,13 @@ public static class AccountingEndpoints
         if (order is null)
             return Results.NotFound();
 
+        if (order.OrderType is not ("initial" or "renewal") ||
+            order.PlanCodeSnapshot != MembershipPlan.RegistrationCode)
+            return Results.Conflict(new
+            {
+                message = "Sipariş ödeme onayına uygun değil."
+            });
+
         if (order.PaymentStatus == "paid" &&
             order.Status == "completed")
         {
@@ -554,10 +690,10 @@ public static class AccountingEndpoints
             });
         }
 
-        if ((order.OrderType != "initial" && order.OrderType != "upgrade" && order.OrderType != "renewal") ||
-            order.Status != "pending" ||
+        if (order.Status != "pending" ||
             order.PaymentProvider != "bank_transfer" ||
-            order.PaymentStatus != "reported")
+            order.PaymentStatus != "reported" ||
+            !await ActiveMembershipPlans(db).AnyAsync(p => p.Id == order.PlanId))
             return Results.Conflict(new
             {
                 message = "Sipariş ödeme onayına uygun değil."
@@ -599,10 +735,7 @@ public static class AccountingEndpoints
                 listPrice - campaignDiscount != effectivePrice ||
                 (campaignPercent > 0m &&
                  string.IsNullOrWhiteSpace(order.CampaignNameSnapshot)) ||
-                ((order.OrderType == "initial" || order.OrderType == "renewal") &&
-                 order.OriginalAmount != effectivePrice) ||
-                (order.OrderType == "upgrade" &&
-                 order.TargetAnnualPriceSnapshot != effectivePrice))
+                order.OriginalAmount != effectivePrice)
                 return Results.Conflict(new
                 {
                     message = "Sipariş kampanya fiyat bilgileri doğrulanamadı."
@@ -669,40 +802,6 @@ public static class AccountingEndpoints
                 orderType = order.OrderType,
                 providerId = order.ProviderId,
                 membershipId = order.RenewalMembershipId,
-                paymentStatus = order.PaymentStatus
-            });
-        }
-
-        if (order.OrderType == "upgrade")
-        {
-            var result = await ApproveMembershipUpgradeAsync(
-                db, order, adminId, principal, reference, note);
-
-            if (result is not null)
-                return result;
-
-            try
-            {
-                await db.SaveChangesAsync();
-                await transaction.CommitAsync();
-            }
-            catch (DbUpdateException ex)
-                when (ex.InnerException is Npgsql.PostgresException pg &&
-                      pg.SqlState == Npgsql.PostgresErrorCodes.UniqueViolation)
-            {
-                return Results.Conflict(new
-                {
-                    message = "Benzersiz kayıt çakışması. Paket yükseltilmedi."
-                });
-            }
-
-            return Results.Ok(new
-            {
-                completed = true,
-                orderId = order.Id,
-                orderType = order.OrderType,
-                providerId = order.ProviderId,
-                membershipId = order.UpgradeMembershipId,
                 paymentStatus = order.PaymentStatus
             });
         }
@@ -887,270 +986,6 @@ public static class AccountingEndpoints
             membershipId = membership.Id,
             paymentStatus = order.PaymentStatus
         });
-    }
-
-
-    private static async Task<IResult?> ApproveMembershipUpgradeAsync(
-        AppDbContext db,
-        MembershipOrder order,
-        Guid adminId,
-        ClaimsPrincipal principal,
-        string reference,
-        string? note)
-    {
-        var now = DateTime.UtcNow;
-
-        if (order.UpgradeMembershipId is null ||
-            order.PreviousPlanId is null ||
-            order.ProviderId is null ||
-            order.TargetAnnualPriceSnapshot is null ||
-            order.TargetAnnualPriceSnapshot <= 0 ||
-            order.UpgradeStartsNewPeriod is null ||
-            order.MembershipStartsAtSnapshot is null ||
-            order.MembershipExpiresAtSnapshot is null ||
-            order.UpgradeCalculatedAtUtc is null ||
-            order.UpgradeCreditAmount is null ||
-            order.ServiceLimitSnapshot is null ||
-            order.ServiceLimitSnapshot <= 0 ||
-            string.IsNullOrWhiteSpace(order.PlanCodeSnapshot) ||
-            string.IsNullOrWhiteSpace(order.PlanNameSnapshot) ||
-            string.IsNullOrWhiteSpace(order.BillingSnapshotJson) ||
-            string.IsNullOrWhiteSpace(order.BankAccountSnapshotJson))
-            return Results.Conflict(new
-            {
-                message = "Paket yükseltme sipariş bilgileri eksik."
-            });
-
-        var memberships = await db.ProviderMemberships
-            .FromSqlInterpolated($@"SELECT * FROM ""ProviderMemberships""
-                WHERE ""Id"" = {order.UpgradeMembershipId.Value}
-                FOR UPDATE")
-            .ToListAsync();
-
-        var membership = memberships.FirstOrDefault();
-
-        if (membership is null ||
-            membership.UserId != order.UserId ||
-            membership.ProviderId != order.ProviderId ||
-            membership.PlanId != order.PreviousPlanId ||
-            !membership.IsActive)
-            return Results.Conflict(new
-            {
-                message = "Mevcut üyelik siparişle eşleşmiyor."
-            });
-
-        var expiresAt = membership.ExpiresAtUtc
-            ?? membership.StartsAtUtc.AddYears(1);
-
-        if (membership.StartsAtUtc != order.MembershipStartsAtSnapshot ||
-            expiresAt != order.MembershipExpiresAtSnapshot ||
-            membership.StartsAtUtc > now ||
-            expiresAt <= now)
-            return Results.Conflict(new
-            {
-                message = "Üyelik dönemi değişmiş veya sona ermiş. Ödeme incelenmeli."
-            });
-
-        var provider = await db.Providers.AsNoTracking()
-            .FirstOrDefaultAsync(x =>
-                x.Id == order.ProviderId &&
-                x.OwnerUserId == order.UserId &&
-                x.IsActive);
-
-        if (provider is null)
-            return Results.Conflict(new
-            {
-                message = "Aktif işletme bulunamadı."
-            });
-
-        var targetPlan = await db.MembershipPlans.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == order.PlanId);
-
-        var previousPlan = await db.MembershipPlans.AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == order.PreviousPlanId);
-
-        if (targetPlan is null || previousPlan is null ||
-            targetPlan.SortOrder <= previousPlan.SortOrder)
-            return Results.Conflict(new
-            {
-                message = "Paket tanımları değişmiş. Sipariş yeniden incelenmeli."
-            });
-
-        var paidAnnualPrice = await
-            NeyeIhtiyacVar.Api.Infrastructure.Membership
-                .MembershipPaymentHistoryService.GetPaidAnnualPriceAsync(
-                    db, membership);
-
-        if (paidAnnualPrice is null ||
-            order.TargetAnnualPriceSnapshot.Value <= paidAnnualPrice.Value ||
-            order.UpgradeCalculatedAtUtc.Value < membership.StartsAtUtc ||
-            order.UpgradeCalculatedAtUtc.Value >= expiresAt)
-            return Results.Conflict(new
-            {
-                message = "Üyelik ödeme geçmişi veya hesaplama dönemi doğrulanamadı."
-            });
-
-        var futurePeriods = await db.ProviderMembershipPeriods
-            .FromSqlInterpolated($@"SELECT * FROM ""ProviderMembershipPeriods""
-                WHERE ""ProviderMembershipId"" = {membership.Id}
-                AND ""AppliedAtUtc"" IS NULL
-                FOR UPDATE")
-            .ToListAsync();
-
-        var futurePeriod = futurePeriods.SingleOrDefault();
-
-        var futureUpgradePrice = futurePeriod is null
-            ? (decimal?)null
-            : await NeyeIhtiyacVar.Api.Infrastructure.Membership
-                .MembershipFuturePeriodService.GetUpgradePriceAsync(
-                    db, futurePeriod);
-
-
-        if (futurePeriod?.Id != order.UpgradeFuturePeriodId ||
-            futurePeriod?.PlanId != order.UpgradeFuturePreviousPlanId ||
-            futureUpgradePrice != order.UpgradeFuturePreviousPrice ||
-            (futurePeriod is not null &&
-             futurePeriod.StartsAtUtc != expiresAt))
-            return Results.Conflict(new
-            {
-                message = "Sonraki üyelik dönemi siparişle eşleşmiyor."
-            });
-
-        var calculation =
-            NeyeIhtiyacVar.Api.Infrastructure.Membership
-                .MembershipUpgradeService.Calculate(
-                    paidAnnualPrice.Value,
-                    order.TargetAnnualPriceSnapshot.Value,
-                    membership.StartsAtUtc,
-                    expiresAt,
-                    order.UpgradeCalculatedAtUtc.Value,
-                    preserveCurrentPeriod: futurePeriod is not null);
-
-        var futurePayableAmount = futurePeriod is null
-            ? 0m
-            : NeyeIhtiyacVar.Api.Infrastructure.Membership
-                .MembershipUpgradeService.CalculateFuturePayableAmount(
-                    futureUpgradePrice!.Value,
-                    order.TargetAnnualPriceSnapshot.Value);
-
-        if (calculation.PayableAmount + futurePayableAmount != order.OriginalAmount ||
-            (order.UpgradeCurrentPayableAmount.HasValue &&
-             calculation.PayableAmount != order.UpgradeCurrentPayableAmount.Value) ||
-            (futurePeriod is not null &&
-             futurePayableAmount != order.UpgradeFuturePayableAmount) ||
-            calculation.CreditAmount != order.UpgradeCreditAmount ||
-            calculation.StartsNewPeriod != order.UpgradeStartsNewPeriod)
-            return Results.Conflict(new
-            {
-                message = "Paket yükseltme hesaplaması doğrulanamadı."
-            });
-
-        var legalCount = await db.LegalAcceptances.CountAsync(x =>
-            x.MembershipOrderId == order.Id &&
-            x.UserId == order.UserId &&
-            x.ActionType == "membership_upgrade" &&
-            x.FinalPrice == order.FinalAmount &&
-            (x.DocumentCode == "ucretli-isletme-uyeligi" ||
-             x.DocumentCode == "iptal-iade-politikasi"));
-
-        if (legalCount != 2)
-            return Results.Conflict(new
-            {
-                message = "Paket yükseltme sözleşme kayıtları eksik."
-            });
-
-        if (await db.Invoices.AnyAsync(x =>
-                x.MembershipOrderId == order.Id))
-            return Results.Conflict(new
-            {
-                message = "Bu siparişe ait fatura kaydı zaten var."
-            });
-
-        var settings = await db.Set<InvoiceSettings>()
-            .AsNoTracking()
-            .FirstOrDefaultAsync(x => x.Id == 1)
-            ?? new InvoiceSettings();
-
-        membership.PlanId = order.PlanId;
-        membership.IsAdminGranted = false;
-        membership.AnnualPriceSnapshot =
-            order.TargetAnnualPriceSnapshot.Value;
-        membership.ServiceLimitSnapshot =
-            order.ServiceLimitSnapshot.Value;
-        membership.FeaturesSnapshotJson = order.FeaturesSnapshotJson;
-
-        if (futurePeriod is not null)
-        {
-            var futureDiscount = Math.Round(
-                order.DiscountAmount * futurePayableAmount
-                / order.OriginalAmount,
-                2,
-                MidpointRounding.AwayFromZero);
-
-            futurePeriod.PlanId = order.PlanId;
-            futurePeriod.AnnualPriceSnapshot =
-                order.TargetAnnualPriceSnapshot.Value;
-            futurePeriod.PaidAmount +=
-                futurePayableAmount - futureDiscount;
-            futurePeriod.ServiceLimitSnapshot =
-                order.ServiceLimitSnapshot.Value;
-            futurePeriod.FeaturesSnapshotJson =
-                order.FeaturesSnapshotJson;
-        }
-
-        if (order.UpgradeStartsNewPeriod.Value)
-        {
-            membership.StartsAtUtc = now;
-            membership.ExpiresAtUtc = now.AddYears(1);
-        }
-
-        membership.UpdatedAtUtc = now;
-
-        order.PaymentReference = reference;
-        order.PaymentStatus = "paid";
-        order.Status = "completed";
-        order.PaidAtUtc = now;
-        order.CompletedAtUtc = now;
-        order.PaymentReviewedAtUtc = now;
-        order.PaymentReviewedByUserId = adminId;
-        order.PaymentReviewNote = note;
-        order.UpdatedAtUtc = now;
-
-        var invoice = new Invoice
-        {
-            MembershipOrderId = order.Id,
-            Status = "pending",
-            BillingSnapshotJson = order.BillingSnapshotJson!,
-            ServiceDescription = order.UpgradeStartsNewPeriod.Value
-                ? settings.MembershipDescription
-                : settings.UpgradeDescription,
-            TotalAmount = order.FinalAmount,
-            Currency = order.Currency,
-            InvoiceProvider = "manual",
-            CreatedAtUtc = now,
-            UpdatedAtUtc = now
-        };
-
-        NeyeIhtiyacVar.Api.Infrastructure
-            .InvoiceCalculationService.ApplyVat(
-                invoice, settings.VatRate);
-
-        db.Invoices.Add(invoice);
-
-        db.AdminAuditLogs.Add(new AdminAuditLog
-        {
-            AdminUserId = adminId,
-            AdminEmail = principal.FindFirstValue(ClaimTypes.Email)
-                ?? principal.Identity?.Name ?? "unknown",
-            Action = "accounting.membership.upgrade",
-            EntityType = "membership_order",
-            EntityId = order.Id.ToString(),
-            EntityName = provider.BusinessName,
-            Details = $"Paket yükseltildi: {previousPlan.Name} -> {targetPlan.Name}",
-            CreatedAtUtc = now
-        });
-
-        return null;
     }
 
 
@@ -1370,8 +1205,8 @@ public static class AccountingEndpoints
             "İl",
             "İlçe",
             "Fatura Adresi",
-            "Hizmet Açıklaması",
-            "Üyelik Paketi",
+            "Hizmet Özeti",
+            "Hizmet Türü",
             "İşlem Türü",
             "KDV Hariç Tutar",
             "KDV Oranı (%)",
@@ -1457,19 +1292,15 @@ public static class AccountingEndpoints
             sheet.Cell(row, 11).Value =
                 ReadValue(billing, "Address");
 
-            sheet.Cell(row, 12).Value =
-                invoice.ServiceDescription ??
-                (order.OrderType == "upgrade"
-                    ? "Dijital vitrin paket yükseltme farkı"
-                    : "Yıllık dijital üyelik ve vitrin hizmeti");
-
-            sheet.Cell(row, 13).Value =
-                order.PlanNameSnapshot ?? "";
-
-            sheet.Cell(row, 14).Value =
-                order.OrderType == "upgrade"
-                    ? "Paket Yükseltme"
-                    : "Üyelik";
+            sheet.Cell(row, 12).Value = ServiceSummary(
+                order.PlanCodeSnapshot, order.OrderType, invoice.ServiceDescription);
+            sheet.Cell(row, 13).Value = "Dijital üyelik";
+            sheet.Cell(row, 14).Value = OperationType(order.OrderType) switch
+            {
+                "initial" => "Yeni üyelik",
+                "renewal" => "Üyelik yenileme",
+                _ => "Üyelik işlemi"
+            };
 
             if (invoice.NetAmount.HasValue)
                 sheet.Cell(row, 15).Value = invoice.NetAmount.Value;
@@ -1699,5 +1530,4 @@ public sealed record MarkInvoiceIssuedRequest(
 
 public sealed record SaveInvoiceSettingsRequest(
     decimal? VatRate,
-    string? MembershipDescription,
-    string? UpgradeDescription);
+    string? MembershipDescription);

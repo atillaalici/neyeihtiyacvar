@@ -882,13 +882,6 @@ export function AccountManagement({ settingsPage = false }: { settingsPage?: boo
                       : membershipData?.currentPlan.name ?? "—"}
                   </p>
 
-                  <button
-                    type="button"
-                    onClick={() => window.location.assign("/iletisim")}
-                    className="mt-3 inline-flex h-10 items-center justify-center rounded-xl bg-[#f4510b] px-4 text-xs font-black text-white transition hover:bg-[#dd4709] disabled:cursor-not-allowed disabled:bg-slate-300"
-                  >
-                    Paket Değişikliği İçin İletişime Geç
-                  </button>
 
                   {membershipError ? (
                     <p className="mt-2 text-xs font-semibold text-red-600">

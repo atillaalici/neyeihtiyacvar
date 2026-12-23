@@ -225,7 +225,11 @@ export function AdminCompleteBusinessForm() {
           throw new Error("Paket hizmet kapasitesi geçersiz.");
 
         if (!controller.signal.aborted) {
+          if (planData.length !== 1 || planData[0].code !== "kobi")
+            throw new Error("KOBİ üyeliği şu anda kullanılamıyor.");
+
           setPlans(planData);
+          setPlanId(planData[0].id);
           setCities(cityData);
           setCatalog(catalogData);
         }
@@ -511,7 +515,7 @@ export function AdminCompleteBusinessForm() {
         <Section title="2. Üyelik Paketi ve Süresi"
           description="Seçilen paketin tüm hakları ödeme işlemi olmadan tanımlanır.">
 
-          <div className="grid gap-5 md:grid-cols-3">
+          <div className="grid gap-5">
             {plans.map(plan => (
               <label key={plan.id}
                 className={`cursor-pointer rounded-xl border-2 p-5 transition ${

@@ -277,7 +277,6 @@ app.MapProviderPanelEndpoints();
 app.MapAnalyticsEndpoints();
 app.MapMembershipPlanEndpoints();
 app.MapMembershipSelectionEndpoints();
-app.MapMembershipUpgradeEndpoints();
 app.MapMembershipRenewalEndpoints();
 app.MapMembershipOrderEndpoints();
 app.MapAccountingEndpoints();

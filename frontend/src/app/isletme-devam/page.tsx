@@ -7,17 +7,6 @@ import { SiteLayout } from "@/components/site/SiteLayout";
 import { getAccessToken, getStoredUser } from "@/lib/auth";
 
 const DRAFT_KEY = "neyeihtiyacvar.businessRegistrationDraft";
-const PLAN_KEY = "neyeihtiyacvar.selectedPlanCode";
-
-function normalizePlan(value: string | null) {
-  const plan = value?.trim().toLowerCase() ?? "";
-
-  return plan === "kobi" ||
-    plan === "avantaj" ||
-    plan === "profesyonel"
-    ? plan
-    : null;
-}
 
 export default function BusinessContinuePage() {
   const router = useRouter();
@@ -43,10 +32,6 @@ export default function BusinessContinuePage() {
       return;
     }
 
-    const selectedPlan = normalizePlan(
-      sessionStorage.getItem(PLAN_KEY),
-    );
-
     const draftRaw =
       sessionStorage.getItem(DRAFT_KEY) ??
       localStorage.getItem(DRAFT_KEY);
@@ -56,11 +41,7 @@ export default function BusinessContinuePage() {
         const draft = JSON.parse(draftRaw) as Record<string, unknown>;
 
         if (draft && typeof draft === "object") {
-          const target = selectedPlan
-            ? `/kayit?hesap=isletme&paket=${encodeURIComponent(selectedPlan)}`
-            : "/kayit?hesap=isletme";
-
-          router.replace(target);
+          router.replace("/kayit?hesap=isletme&paket=kobi");
           return;
         }
       } catch {
@@ -81,7 +62,7 @@ export default function BusinessContinuePage() {
           </h1>
           <p className="mt-2 text-sm leading-6 text-muted-foreground">
             Yarım kalan işletme kaydın varsa kaldığın adıma,
-            yoksa işletme paketlerine yönlendirileceksin.
+            yoksa üyelik sayfasına yönlendirileceksin.
           </p>
         </div>
       </main>

@@ -48,15 +48,15 @@ public static class SeedData
         {
             var now = DateTime.UtcNow;
 
-            dbContext.MembershipPlans.AddRange(
+            dbContext.MembershipPlans.Add(
                 new MembershipPlan
                 {
-                    Code = "kobi",
+                    Code = MembershipPlan.RegistrationCode,
                     Name = "KOBİ",
-                    Description = "Esnaf, usta ve küçük işletmeler için ideal başlangıç paketi.",
+                    Description = "Esnaf, usta ve işletmeler için yıllık dijital üyelik ve vitrin hizmeti.",
                     AnnualPrice = 1200m,
                     ServiceLimit = 2,
-                    WorkLimit = 3,
+                    WorkLimit = 5,
                     IsRecommended = false,
                     SortOrder = 1,
                     MapVisibility = true,
@@ -67,48 +67,6 @@ public static class SeedData
                     AdvancedStatisticsEnabled = false,
                     CatalogCampaignEnabled = false,
                     PrioritySupportEnabled = false,
-                    CreatedAtUtc = now,
-                    UpdatedAtUtc = now
-                },
-                new MembershipPlan
-                {
-                    Code = "avantaj",
-                    Name = "Avantaj",
-                    Description = "Daha fazla hizmet alanında görünmek isteyen işletmeler için önerilen paket.",
-                    AnnualPrice = 2400m,
-                    ServiceLimit = 5,
-                    WorkLimit = 5,
-                    IsRecommended = true,
-                    SortOrder = 2,
-                    MapVisibility = true,
-                    PhotoEnabled = true,
-                    VideoEnabled = true,
-                    FeaturedBadgeEnabled = true,
-                    SearchPriorityEnabled = true,
-                    AdvancedStatisticsEnabled = false,
-                    CatalogCampaignEnabled = false,
-                    PrioritySupportEnabled = true,
-                    CreatedAtUtc = now,
-                    UpdatedAtUtc = now
-                },
-                new MembershipPlan
-                {
-                    Code = "profesyonel",
-                    Name = "Profesyonel",
-                    Description = "Geniş hizmet ağı bulunan işletmeler ve ekipler için gelişmiş paket.",
-                    AnnualPrice = 5000m,
-                    ServiceLimit = 12,
-                    WorkLimit = null,
-                    IsRecommended = false,
-                    SortOrder = 3,
-                    MapVisibility = true,
-                    PhotoEnabled = true,
-                    VideoEnabled = true,
-                    FeaturedBadgeEnabled = true,
-                    SearchPriorityEnabled = true,
-                    AdvancedStatisticsEnabled = true,
-                    CatalogCampaignEnabled = true,
-                    PrioritySupportEnabled = true,
                     CreatedAtUtc = now,
                     UpdatedAtUtc = now
                 });

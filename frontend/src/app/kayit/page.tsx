@@ -63,22 +63,6 @@ function RegisterPageContent() {
   const searchParams = useSearchParams();
 
   const incomingReturnUrl = searchParams.get("returnUrl") ?? "/";
-  const selectedPlanCode =
-    searchParams.get("paket")?.trim().toLowerCase() ?? "";
-
-  const selectedPlan =
-    selectedPlanCode === "kobi"
-      ? { code: "kobi", name: "KOBİ", annualPrice: 1200, serviceLimit: 2 }
-      : selectedPlanCode === "avantaj"
-        ? { code: "avantaj", name: "Avantaj", annualPrice: 2400, serviceLimit: 5 }
-        : selectedPlanCode === "profesyonel"
-          ? {
-              code: "profesyonel",
-              name: "Profesyonel",
-              annualPrice: 5000,
-              serviceLimit: 12,
-            }
-          : null;
   const accountType: AccountType =
     searchParams.get("hesap") === "isletme" ? "business" : "user";
   const [businessRegistrationStep, setBusinessRegistrationStep] = useState(1);
@@ -146,9 +130,7 @@ function RegisterPageContent() {
 
   const returnUrl =
     accountType === "business"
-      ? selectedPlan
-        ? `/isletme-ekle?paket=${encodeURIComponent(selectedPlan.code)}`
-        : "/isletme-ekle"
+      ? "/isletme-ekle?paket=kobi"
       : incomingReturnUrl;
 
   function clearFieldError(field: keyof FieldErrors) {
@@ -373,13 +355,7 @@ function RegisterPageContent() {
             {businessRegistrationStep === 1 && (
             <div className="mb-7 text-center">
               <p className="text-sm font-semibold text-primary">
-                {selectedPlanCode === "kobi"
-                  ? "KOBİ hesabı oluşturuluyor"
-                  : selectedPlanCode === "avantaj"
-                    ? "Avantaj hesabı oluşturuluyor"
-                    : selectedPlanCode === "profesyonel"
-                      ? "Profesyonel hesabı oluşturuluyor"
-                      : "İşletme hesabı oluşturuluyor"}
+                KOBİ hesabı oluşturuluyor
               </p>
 
               <h1 className="mt-2 font-display text-3xl font-bold sm:text-4xl">
@@ -404,7 +380,7 @@ function RegisterPageContent() {
             </div>
             )}
 
-            <BusinessRegistrationForm selectedPlanCode={selectedPlan?.code ?? null} onStepChange={handleBusinessStepChange} />
+            <BusinessRegistrationForm selectedPlanCode="kobi" onStepChange={handleBusinessStepChange} />
           </div>
         </section>
       </SiteLayout>
@@ -417,14 +393,8 @@ function RegisterPageContent() {
         <div className="mx-auto max-w-2xl">
           <div className="mb-7 text-center">
             <p className="text-sm font-semibold text-primary">
-                {selectedPlanCode === "kobi"
-                  ? "KOBİ hesabı oluşturuluyor"
-                  : selectedPlanCode === "avantaj"
-                    ? "Avantaj hesabı oluşturuluyor"
-                    : selectedPlanCode === "profesyonel"
-                      ? "Profesyonel hesabı oluşturuluyor"
-                      : "Ücretsiz kullanıcı kaydı"}
-              </p>
+              Ücretsiz kullanıcı kaydı
+            </p>
 
             <h1 className="mt-2 font-display text-3xl font-bold sm:text-4xl">
               Kullanıcı hesabı oluştur

@@ -79,8 +79,11 @@ public static class BusinessRegistrationEndpoints
                 });
 
             var abcPlanCode = string.IsNullOrWhiteSpace(request.PlanCode)
-                ? "kobi"
+                ? MembershipPlan.RegistrationCode
                 : request.PlanCode.Trim().ToLowerInvariant();
+
+            if (abcPlanCode != MembershipPlan.RegistrationCode)
+                return Results.BadRequest(new { message = "Geçerli bir üyelik paketi seçin." });
 
             var abcPlan = await dbContext.MembershipPlans
                 .AsNoTracking()
@@ -401,7 +404,17 @@ public static class BusinessRegistrationEndpoints
                     message = "Ücretli İşletme Üyeliği ve Dijital Vitrin Sözleşmesi kabul edilmelidir."
                 });
 
-            var planCode = request.PlanCode.Trim().ToLowerInvariant();
+            if (request.LegalVersion != MembershipLegalVersion.Current)
+                return Results.Conflict(new
+                {
+                    message = "Sözleşmeler güncellendi. Sayfayı yenileyerek tekrar onaylayınız.",
+                    code = "legal_version_mismatch"
+                });
+
+            var planCode = request.PlanCode?.Trim().ToLowerInvariant();
+            if (planCode != MembershipPlan.RegistrationCode)
+                return Results.BadRequest(new { message = "Geçerli bir üyelik paketi seçin." });
+
             var plan = await dbContext.MembershipPlans.AsNoTracking()
                 .FirstOrDefaultAsync(x => x.Code == planCode && x.IsActive);
             if (plan is null) return Results.BadRequest(new { message = "Geçerli bir üyelik paketi seçin." });
@@ -417,9 +430,6 @@ public static class BusinessRegistrationEndpoints
 
                 if (string.IsNullOrWhiteSpace(campaignPrefix))
                     return Results.BadRequest(new { message = "Otomatik kampanya henüz yapılandırılmamış." });
-
-                if (planCode != "kobi")
-                    return Results.BadRequest(new { message = "İlk 500 işletme kampanyası yalnızca KOBİ paketinde geçerlidir." });
 
                 promo = (await First500PromotionQuery
                     .Available(dbContext, campaignPrefix, now)
@@ -679,7 +689,7 @@ public static class BusinessRegistrationEndpoints
             {
                 UserId = userId,
                 DocumentCode = "ucretli-isletme-uyeligi",
-                DocumentVersion = "2026-11-25",
+                DocumentVersion = MembershipLegalVersion.Current,
                 ActionType = "initial_membership",
                 PlanCode = plan.Code,
                 PlanName = plan.Name,
@@ -694,7 +704,7 @@ public static class BusinessRegistrationEndpoints
             {
                 UserId = userId,
                 DocumentCode = "iptal-iade-politikasi",
-                DocumentVersion = "2026-11-25",
+                DocumentVersion = MembershipLegalVersion.Current,
                 ActionType = "initial_membership",
                 PlanCode = plan.Code,
                 PlanName = plan.Name,
@@ -1122,7 +1132,8 @@ public sealed record CompleteFreeBusinessRegistrationRequest(
     double? Latitude = null,
     double? Longitude = null,
     Guid[]? CategoryServiceIds = null,
-    Guid[]? CategoryLibraryWorkIds = null);
+    Guid[]? CategoryLibraryWorkIds = null,
+    string? LegalVersion = null);
 
 public sealed record BusinessRegisterRequest(
     string BusinessName,

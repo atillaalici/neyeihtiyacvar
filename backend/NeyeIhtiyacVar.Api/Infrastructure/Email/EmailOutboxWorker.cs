@@ -270,7 +270,6 @@ public sealed class EmailOutboxWorker(
                             .FirstOrDefaultAsync(cancellationToken)
                         : null;
 
-                var isUpgrade = orderType == "upgrade";
                 var isRenewal = orderType == "renewal";
 
                 customHtml = MembershipEmailTemplate.Render(
@@ -278,7 +277,6 @@ public sealed class EmailOutboxWorker(
                     email.RecipientName,
                     email.Message,
                     actionUrl,
-                    isUpgrade,
                     isRenewal);
             }
             else if (email.EventType is

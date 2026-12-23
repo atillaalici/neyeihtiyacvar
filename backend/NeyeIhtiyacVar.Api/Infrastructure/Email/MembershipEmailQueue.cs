@@ -49,15 +49,7 @@ public static class MembershipEmailQueue
             ? "http://localhost:3000/admin/muhasebe"
             : "https://neyeihtiyacvar.com/admin/muhasebe";
 
-        var isUpgrade = order.OrderType == "upgrade";
         var isRenewal = order.OrderType == "renewal";
-
-        var previousPlanName = isUpgrade
-            ? await db.MembershipPlans.AsNoTracking()
-                .Where(x => x.Id == order.PreviousPlanId)
-                .Select(x => x.Name)
-                .FirstOrDefaultAsync()
-            : null;
 
         var amount = order.FinalAmount.ToString(
             "N2", System.Globalization.CultureInfo.GetCultureInfo("tr-TR"));
@@ -74,25 +66,17 @@ public static class MembershipEmailQueue
                 RecipientUserId = recipient.Id,
                 ToEmail = recipient.Email.Trim(),
                 RecipientName = recipient.DisplayName,
-                Subject = isUpgrade
-                    ? "Paket Yükseltme ve Ödeme Bildirimi"
-                    : isRenewal
-                        ? "Üyelik Yenileme ve Ödeme Bildirimi"
-                        : "Yeni İşletme Başvurusu ve Ödeme Bildirimi",
-                Heading = isUpgrade
-                    ? "Yeni paket yükseltme bildirimi"
-                    : isRenewal
-                        ? "Yeni üyelik yenileme bildirimi"
-                        : "Yeni ödeme bildirimi",
+                Subject = isRenewal
+                    ? "Üyelik Yenileme ve Ödeme Bildirimi"
+                    : "Yeni İşletme Başvurusu ve Ödeme Bildirimi",
+                Heading = isRenewal
+                    ? "Yeni üyelik yenileme bildirimi"
+                    : "Yeni ödeme bildirimi",
                 Message =
-                    (isUpgrade
-                        ? $"{businessName} işletmesi paket yükseltme ödeme bildirimi gönderdi.\n" +
-                          $"Mevcut paket: {previousPlanName ?? "Belirtilmemiş"}\n" +
-                          $"Yeni paket: {order.PlanNameSnapshot}\n"
-                        : (isRenewal
-                            ? $"{businessName} işletmesi üyelik yenileme ödeme bildirimi gönderdi.\n"
-                            : $"{businessName} işletmesi ödeme bildirimi gönderdi.\n") +
-                          $"Üyelik paketi: {order.PlanNameSnapshot}\n") +
+                    (isRenewal
+                        ? $"{businessName} işletmesi üyelik yenileme ödeme bildirimi gönderdi.\n"
+                        : $"{businessName} işletmesi ödeme bildirimi gönderdi.\n") +
+                    $"Üyelik: {order.PlanNameSnapshot}\n" +
                     $"Ödeme tutarı: {amount} TL\n" +
                     "Ödeme yöntemi: Havale / EFT\n" +
                     "Ödeme durumu: Banka onayı bekleniyor.\n" +

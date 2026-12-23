@@ -60,14 +60,7 @@ public static class MembershipPushQueue
             }
         }
 
-        var isUpgrade = order.OrderType == "upgrade";
-
-        var previousPlanName = isUpgrade
-            ? await db.MembershipPlans.AsNoTracking()
-                .Where(x => x.Id == order.PreviousPlanId)
-                .Select(x => x.Name)
-                .FirstOrDefaultAsync()
-            : null;
+        var isRenewal = order.OrderType == "renewal";
 
         var amount = order.FinalAmount.ToString(
             "N2", CultureInfo.GetCultureInfo("tr-TR"));
@@ -86,13 +79,11 @@ public static class MembershipPushQueue
                     MembershipOrderId = order.Id,
                     RecipientUserId = recipient.UserId,
                     PushSubscriptionId = recipient.Id,
-                    Title = isUpgrade
-                        ? "Paket Yükseltme ve Ödeme Bildirimi"
+                    Title = isRenewal
+                        ? "Üyelik Yenileme ve Ödeme Bildirimi"
                         : "Yeni İşletme ve Ödeme Bildirimi",
                     Message =
-                        (isUpgrade
-                            ? $"{businessName} - {previousPlanName ?? "Mevcut paket"} → {order.PlanNameSnapshot}\n"
-                            : $"{businessName} - {order.PlanNameSnapshot} Paket\n") +
+                        $"{businessName} - {order.PlanNameSnapshot} Üyelik\n" +
                         $"{amount} TL Havale/EFT bildirimi alındı. " +
                         "Banka onayı bekleniyor.",
                     ActionUrl = "/admin/muhasebe",

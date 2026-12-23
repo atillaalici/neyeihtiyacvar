@@ -8,6 +8,37 @@ namespace NeyeIhtiyacVar.Api.Endpoints;
 
 public static class PromotionEndpoints
 {
+    // Kapsamı boş olan mevcut kod ve kampanyalar KOBİ için de geçerlidir.
+    private static IQueryable<PromotionCampaign> MembershipCampaigns(AppDbContext db) =>
+        db.PromotionCampaigns.Where(c =>
+            c.PlanCode == null || c.PlanCode == MembershipPlan.RegistrationCode);
+
+    private static IQueryable<PromotionCode> MembershipCodes(AppDbContext db)
+    {
+        var campaigns = MembershipCampaigns(db);
+        return db.PromotionCodes.Where(p =>
+            (p.PlanCode == null || p.PlanCode == MembershipPlan.RegistrationCode) &&
+            (p.CampaignId == null || campaigns.Any(c => c.Id == p.CampaignId)));
+    }
+
+    // Ortak bir kod daha önce başka bir üyelikte kullanılmış olabilir.
+    // Bu filtre yalnızca yönetim listelerine ve raporlarına uygulanır.
+    private static IQueryable<PromotionCode> ReportCodes(AppDbContext db) =>
+        MembershipCodes(db).Where(p =>
+            !db.PromotionUsages.Any(u => u.PromotionCodeId == p.Id &&
+                u.PlanCode != MembershipPlan.RegistrationCode));
+
+    // Genel kampanyalarda da yalnızca görünür kodlarla yapılan KOBİ
+    // kullanımları liste, detay ve özet hesaplarına girer.
+    private static IQueryable<PromotionUsage> MembershipUsages(AppDbContext db)
+    {
+        var codes = MembershipCodes(db);
+        return db.PromotionUsages.Where(u =>
+            u.PlanCode == MembershipPlan.RegistrationCode &&
+            u.CampaignId != null &&
+            codes.Any(p => p.Id == u.PromotionCodeId && p.CampaignId == u.CampaignId));
+    }
+
     public static IEndpointRouteBuilder MapPromotionEndpoints(
         this IEndpointRouteBuilder app)
     {
@@ -56,6 +87,13 @@ public static class PromotionEndpoints
                 select p.Id
             ).CountAsync();
 
+            // A missing campaign configuration is not a confirmed end of the offer.
+            if (remaining == 0 && !await dbContext.PromotionCampaigns.AsNoTracking()
+                .AnyAsync(c => c.CodePrefix == prefix &&
+                    c.PlanCode == MembershipPlan.RegistrationCode &&
+                    c.DiscountType == "percentage" && c.DiscountValue == 100m))
+                return Results.Ok(new { available = false, remaining = 0 });
+
             return Results.Ok(new
             {
                 available = remaining > 0,
@@ -75,12 +113,12 @@ public static class PromotionEndpoints
         {
             var now = DateTime.UtcNow;
 
-            var codes = await dbContext.PromotionCodes
+            var codes = await ReportCodes(dbContext)
                 .AsNoTracking()
                 .OrderByDescending(x => x.CreatedAtUtc)
                 .ToListAsync();
 
-            var campaigns = await dbContext.PromotionCampaigns
+            var campaigns = await MembershipCampaigns(dbContext)
                 .AsNoTracking()
                 .ToDictionaryAsync(x => x.Id);
 
@@ -117,7 +155,6 @@ public static class PromotionEndpoints
                     x.Description,
                     x.DiscountType,
                     x.DiscountValue,
-                    x.PlanCode,
                     maxUses = 1,
                     x.UsedCount,
                     x.UsedAtUtc,
@@ -145,7 +182,7 @@ public static class PromotionEndpoints
                 .OrderBy(x => x.Name)
                 .ToListAsync();
 
-            var campaignCounts = await dbContext.PromotionCampaigns
+            var campaignCounts = await MembershipCampaigns(dbContext)
                 .AsNoTracking()
                 .GroupBy(x => x.OrganizationId)
                 .Select(x => new
@@ -267,7 +304,7 @@ public static class PromotionEndpoints
         {
             var now = DateTime.UtcNow;
 
-            var campaigns = await dbContext.PromotionCampaigns
+            var campaigns = await MembershipCampaigns(dbContext)
                 .AsNoTracking()
                 .OrderByDescending(x => x.CreatedAtUtc)
                 .ToListAsync();
@@ -276,14 +313,13 @@ public static class PromotionEndpoints
                 .AsNoTracking()
                 .ToDictionaryAsync(x => x.Id);
 
-            var codes = await dbContext.PromotionCodes
+            var codes = await ReportCodes(dbContext)
                 .AsNoTracking()
                 .Where(x => x.CampaignId != null)
                 .ToListAsync();
 
-            var usages = await dbContext.PromotionUsages
+            var usages = await MembershipUsages(dbContext)
                 .AsNoTracking()
-                .Where(x => x.CampaignId != null)
                 .ToListAsync();
 
             var result = campaigns.Select(campaign =>
@@ -323,7 +359,6 @@ public static class PromotionEndpoints
                     campaign.Description,
                     campaign.DiscountType,
                     campaign.DiscountValue,
-                    campaign.PlanCode,
                     campaign.Quantity,
                     campaign.StartsAtUtc,
                     campaign.ExpiresAtUtc,
@@ -377,7 +412,7 @@ public static class PromotionEndpoints
                 Description = Optional(request.Description),
                 DiscountType = request.DiscountType.Trim().ToLowerInvariant(),
                 DiscountValue = request.DiscountValue,
-                PlanCode = NormalizePlan(request.PlanCode),
+                PlanCode = MembershipPlan.RegistrationCode,
                 Quantity = request.Quantity,
                 StartsAtUtc = request.StartsAtUtc,
                 ExpiresAtUtc = request.ExpiresAtUtc,
@@ -453,7 +488,7 @@ public static class PromotionEndpoints
             Guid id,
             AppDbContext dbContext) =>
         {
-            var campaign = await dbContext.PromotionCampaigns
+            var campaign = await MembershipCampaigns(dbContext)
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x => x.Id == id);
 
@@ -469,13 +504,13 @@ public static class PromotionEndpoints
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x => x.Id == campaign.OrganizationId);
 
-            var codes = await dbContext.PromotionCodes
+            var codes = await ReportCodes(dbContext)
                 .AsNoTracking()
                 .Where(x => x.CampaignId == id)
                 .OrderBy(x => x.Code)
                 .ToListAsync();
 
-            var usages = await dbContext.PromotionUsages
+            var usages = await MembershipUsages(dbContext)
                 .AsNoTracking()
                 .Where(x => x.CampaignId == id)
                 .OrderByDescending(x => x.UsedAtUtc)
@@ -493,7 +528,6 @@ public static class PromotionEndpoints
                     campaign.Description,
                     campaign.DiscountType,
                     campaign.DiscountValue,
-                    campaign.PlanCode,
                     campaign.Quantity,
                     campaign.StartsAtUtc,
                     campaign.ExpiresAtUtc,
@@ -540,7 +574,6 @@ public static class PromotionEndpoints
                     x.UserId,
                     x.UserDisplayName,
                     x.UserEmail,
-                    x.PlanCode,
                     x.OriginalPrice,
                     x.DiscountAmount,
                     x.FinalPrice,
@@ -566,7 +599,8 @@ public static class PromotionEndpoints
 
             var campaign = campaigns.SingleOrDefault();
 
-            if (campaign is null)
+            if (campaign is null ||
+                (campaign.PlanCode != null && campaign.PlanCode != MembershipPlan.RegistrationCode))
             {
                 return Results.NotFound(new { message = "Kampanya bulunamadı." });
             }
@@ -591,7 +625,8 @@ public static class PromotionEndpoints
             var reservedSet = reservedCodes.ToHashSet();
 
             var codes = lockedCodes
-                .Where(x => !reservedSet.Contains(x.Code))
+                .Where(x => (x.PlanCode == null || x.PlanCode == MembershipPlan.RegistrationCode) &&
+                            !reservedSet.Contains(x.Code))
                 .ToList();
 
             foreach (var code in codes)
@@ -659,7 +694,7 @@ public static class PromotionEndpoints
                 Description = Optional(request.Description),
                 DiscountType = request.DiscountType.Trim().ToLowerInvariant(),
                 DiscountValue = request.DiscountValue,
-                PlanCode = NormalizePlan(request.PlanCode),
+                PlanCode = MembershipPlan.RegistrationCode,
                 MaxUses = 1,
                 UsedCount = 0,
                 StartsAtUtc = request.StartsAtUtc,
@@ -690,7 +725,6 @@ public static class PromotionEndpoints
                 item.Description,
                 item.DiscountType,
                 item.DiscountValue,
-                item.PlanCode,
                 maxUses = 1,
                 item.UsedCount,
                 item.StartsAtUtc,
@@ -713,21 +747,15 @@ public static class PromotionEndpoints
             var item = await PromotionReservationService
                 .LockByIdAsync(dbContext, id);
 
-            if (item is not null &&
-                await PromotionReservationService.IsReservedAsync(
+            if (item is null || !await MembershipCodes(dbContext).AnyAsync(x => x.Id == id))
+                return Results.NotFound(new { message = "Promosyon kodu bulunamadı." });
+
+            if (await PromotionReservationService.IsReservedAsync(
                     dbContext, item.Code))
                 return Results.Conflict(new
                 {
                     message = "Bu promosyon kodu bekleyen bir siparişe ayrılmıştır."
                 });
-
-            if (item is null)
-            {
-                return Results.NotFound(new
-                {
-                    message = "Promosyon kodu bulunamadı."
-                });
-            }
 
             if (item.UsedCount > 0 && request.IsActive)
             {
@@ -776,21 +804,15 @@ public static class PromotionEndpoints
             var item = await PromotionReservationService
                 .LockByIdAsync(dbContext, id);
 
-            if (item is not null &&
-                await PromotionReservationService.IsReservedAsync(
+            if (item is null || !await MembershipCodes(dbContext).AnyAsync(x => x.Id == id))
+                return Results.NotFound(new { message = "Promosyon kodu bulunamadı." });
+
+            if (await PromotionReservationService.IsReservedAsync(
                     dbContext, item.Code))
                 return Results.Conflict(new
                 {
                     message = "Bu promosyon kodu bekleyen bir siparişe ayrılmıştır."
                 });
-
-            if (item is null)
-            {
-                return Results.NotFound(new
-                {
-                    message = "Promosyon kodu bulunamadı."
-                });
-            }
 
             if (item.UsedCount > 0)
             {
@@ -835,18 +857,15 @@ public static class PromotionEndpoints
             var promo = await PromotionReservationService
                 .LockByIdAsync(dbContext, id);
 
-            if (promo is not null &&
-                await PromotionReservationService.IsReservedAsync(
+            if (promo is null || !await MembershipCodes(dbContext).AnyAsync(x => x.Id == id))
+                return Results.NotFound(new { message = "Kod bulunamadı." });
+
+            if (await PromotionReservationService.IsReservedAsync(
                     dbContext, promo.Code))
                 return Results.Conflict(new
                 {
                     message = "Bu promosyon kodu bekleyen bir siparişe ayrılmıştır."
                 });
-
-            if (promo is null)
-            {
-                return Results.NotFound(new { message = "Kod bulunamadı." });
-            }
 
             if (promo.UsedCount > 0)
             {
@@ -856,7 +875,7 @@ public static class PromotionEndpoints
                 });
             }
 
-            var planCode = promo.PlanCode ?? "kobi";
+            var planCode = MembershipPlan.RegistrationCode;
             var plan = await dbContext.MembershipPlans
                 .AsNoTracking()
                 .FirstOrDefaultAsync(x =>
@@ -867,7 +886,7 @@ public static class PromotionEndpoints
             {
                 return Results.BadRequest(new
                 {
-                    message = "Test için geçerli paket bulunamadı."
+                    message = "Test için aktif üyelik bulunamadı."
                 });
             }
 
@@ -936,6 +955,9 @@ public static class PromotionEndpoints
             ValidatePromotionCodeRequest request,
             AppDbContext dbContext) =>
         {
+            if (request.PlanCode?.Trim().ToLowerInvariant() != MembershipPlan.RegistrationCode)
+                return Results.BadRequest(new { message = "Üyelik bilgisi geçersiz." });
+
             var result = await PromotionPricingService.ValidateAndCalculateAsync(
                 request.Code,
                 request.PlanCode,
@@ -946,10 +968,14 @@ public static class PromotionEndpoints
                 return result.ErrorResult;
             }
 
+            if (result.Plan?.Code != MembershipPlan.RegistrationCode || result.Promo is null ||
+                !await MembershipCodes(dbContext).AnyAsync(x => x.Id == result.Promo.Id))
+                return Results.BadRequest(new { message = "Promosyon bu üyelik için geçerli değil." });
+
             return Results.Ok(new
             {
                 valid = true,
-                result.Promo!.Id,
+                result.Promo.Id,
                 result.Promo.Code,
                 result.Promo.Description,
                 result.Promo.DiscountType,
@@ -1064,12 +1090,9 @@ public static class PromotionEndpoints
 
         var plan = NormalizePlan(planCode);
 
-        if (plan is not null &&
-            plan is not "kobi" and
-            not "avantaj" and
-            not "profesyonel")
+        if (plan is not null && plan != MembershipPlan.RegistrationCode)
         {
-            return "Geçerli bir paket seçin.";
+            return "Üyelik bilgisi geçersiz.";
         }
 
         if (startsAtUtc.HasValue &&

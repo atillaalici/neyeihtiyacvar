@@ -2,6 +2,9 @@ namespace NeyeIhtiyacVar.Api.Domain;
 
 public sealed class MembershipPlan
 {
+    // Existing memberships and renewals keep their original plan.
+    public const string RegistrationCode = "kobi";
+
     public Guid Id { get; set; } = Guid.NewGuid();
 
     public string Code { get; set; } = string.Empty;
