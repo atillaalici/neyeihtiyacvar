@@ -1,5 +1,5 @@
 export const MEMBERSHIP_LEGAL_VERSION = "3.0";
-export const MEMBERSHIP_LEGAL_EFFECTIVE_DATE = "25 Aralık 2026";
+export const MEMBERSHIP_LEGAL_EFFECTIVE_DATE = "26 Aralık 2026";
 
 export const MEMBERSHIP_LEGAL_DOCUMENT_CODES = [
   "ucretli-isletme-uyeligi",

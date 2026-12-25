@@ -478,13 +478,11 @@ function MembershipPaymentContent({ isRenewalMode }: { isRenewalMode: boolean })
     legalPurchaseKey !== null &&
     acceptedLegalKey === legalPurchaseKey;
 
-  useEffect(() => {
-    if (acceptedLegalKey !== null &&
-        acceptedLegalKey !== legalPurchaseKey) {
-      setLegalAccepted(false);
-      setAcceptedLegalKey(null);
-    }
-  }, [acceptedLegalKey, legalPurchaseKey]);
+  if (acceptedLegalKey !== null &&
+      acceptedLegalKey !== legalPurchaseKey) {
+    setLegalAccepted(false);
+    setAcceptedLegalKey(null);
+  }
 
 
 
