@@ -1,4 +1,12 @@
-export const MEMBERSHIP_LEGAL_VERSION = "2.0";
+export const MEMBERSHIP_LEGAL_VERSION = "3.0";
+export const MEMBERSHIP_LEGAL_EFFECTIVE_DATE = "25 Aralık 2026";
+
+export const MEMBERSHIP_LEGAL_DOCUMENT_CODES = [
+  "ucretli-isletme-uyeligi",
+  "iptal-iade-politikasi",
+  "teslimat-iade-sartlari",
+  "on-bilgilendirme-formu",
+] as const;
 
 export type LegalSectionData = {
   title: string;
@@ -288,7 +296,7 @@ export const legalDocuments: LegalDocumentData[] = [
   },
   {
     slug: "ucretli-isletme-uyeligi",
-    title: "Ücretli İşletme Üyeliği ve Dijital Vitrin Sözleşmesi",
+    title: "Mesafeli Hizmet Satış ve İşletme Üyeliği Sözleşmesi",
     summary:
       "Neye İhtiyaç Var işletme üyeliğinin satın alınması, kullanımı, süresi ve tarafların hak ve yükümlülükleri.",
     sections: [
@@ -296,7 +304,7 @@ export const legalDocuments: LegalDocumentData[] = [
         title: "Sürüm Bilgisi",
         paragraphs: [
           `Sözleşme sürümü: ${MEMBERSHIP_LEGAL_VERSION}`,
-          "Yürürlük tarihi: Yayın öncesinde belirlenecek"
+          `Yürürlük tarihi: ${MEMBERSHIP_LEGAL_EFFECTIVE_DATE}`
         ]
       },
       {
@@ -333,6 +341,7 @@ export const legalDocuments: LegalDocumentData[] = [
         title: "5. Üyelik Süresi ve Aktivasyon",
         paragraphs: [
           "İşletme üyeliği, satın alma veya promosyon kapsamında aksi açıkça belirtilmedikçe yıllık olarak sunulur.",
+          "Yeni işletme üyelikleri, ödemenin doğrulanması ve gerekli başvuru bilgi ve belgelerinin eksiksiz sunulmasından itibaren en geç 1 iş günü içerisinde aktive edilir veya başvurunun reddedilmesi halinde İşletmeye bilgi verilir. 0 TL üyeliklerde ödeme doğrulaması şartı aranmaz.",
           "Üyelik dönemi, ilgili paket üyeliğinin sistemde aktive edildiği tarihten itibaren başlar. İşletme başvurusunun mevzuat, güvenlik, doğrulama veya Platform kuralları kapsamında incelemeye tabi tutulması halinde dijital vitrinin herkese açık yayımlanması ayrıca onay sürecine bağlı olabilir.",
           "Ücretin ödenmiş veya promosyonla sıfırlanmış olması, gerçeğe aykırı bilgi içeren ya da Platform kurallarına veya mevzuata aykırı bir işletme profilinin yayımlanmasını zorunlu kılmaz."
         ]
@@ -364,20 +373,27 @@ export const legalDocuments: LegalDocumentData[] = [
         title: "9. Faturalandırma ve Ödeme",
         paragraphs: [
           "İşletme, sisteme kaydettiği fatura bilgilerinin doğru ve güncel olmasından sorumludur.",
-          "Ücretli üyelik ve üyelik yenileme ödemeleri, Platform tarafından bildirilen banka hesabına Havale/EFT yoluyla gerçekleştirilir.",
-          "İşletme, banka transferinin açıklama kısmına kayıt sırasında bildirdiği işletme adını yazmalıdır.",
-          "Ödeme, Platform Yönetimi tarafından banka hesap hareketleri üzerinden doğrulanır. Ödeme bildirimi tek başına ödeme onayı anlamına gelmez.",
+          "Ücretli üyelik ve üyelik yenileme ödemeleri, ödeme ekranında kullanıma sunulan yöntemlerle gerçekleştirilir. Havale/EFT ile ödeme yapılabilir. Kredi kartı ve banka kartı ile ödeme yöntemleri, ilgili ödeme altyapısı etkinleştirildiğinde kullanılabilir.",
+          "Kartlı ödemeler, yetkili banka veya ödeme hizmeti sağlayıcısı aracılığıyla ve 3D Secure doğrulaması kullanılarak gerçekleştirilir. Kullanılan ödeme hizmeti sağlayıcısına ilişkin bilgiler ödeme sırasında İşletmeye sunulur.",
+          "Kartlı ödeme işleminin başarılı sayılması için ödeme hizmeti sağlayıcısından alınan işlem sonucunun Platform tarafından doğrulanması gerekir.",
+          "Havale/EFT yöntemini kullanan İşletme, banka transferinin açıklama kısmına kayıt sırasında bildirdiği işletme adını yazmalıdır.",
+          "Havale/EFT ödemeleri, Platform Yönetimi tarafından banka hesap hareketleri üzerinden doğrulanır. Ödeme bildirimi tek başına ödeme onayı anlamına gelmez.",
           "Yeni ücretli üyeliklerde ödeme doğrulaması ve işletme onayı sonrasında faturalandırma süreci başlatılır. Üyelik yenilemelerinde tahsil edilen bedel için fatura düzenlenir. Yasal fatura düzenleme süreleri saklıdır."
         ]
       },
       {
-        title: "10. İptal, Fesih ve İade",
+        title: "10. Cayma, İptal, Fesih ve İade",
         paragraphs: [
-          "İptal ve iade talepleri destek@neyeihtiyacvar.com adresine, atilla.alici@hs01.kep.tr KEP adresine veya Platformda ilan edilen diğer destek kanallarına iletilebilir.",
+          "Üyelik esas olarak ticari veya mesleki amaçla satın alınır. Bu amaçla hareket eden alıcılara tüketici mevzuatındaki 14 günlük cayma hakkı kendiliğinden uygulanmaz.",
+          "İşlemin tüketici işlemi niteliğinde olması halinde tüketici, kanuni istisnalar saklı kalmak üzere sözleşmenin kurulduğu tarihten itibaren 14 gün içinde herhangi bir gerekçe göstermeden ve cezai şart ödemeden cayabilir.",
+          "Cayma hakkı konusunda usulüne uygun bilgilendirme yapılmazsa cayma süresi, normal cayma süresinin bitiminden itibaren bir yıl sonra sona erer. Bu süre içinde gerekli bilgilendirme yapılırsa 14 günlük cayma süresi bilgilendirme tarihinden itibaren başlar.",
+          "Cayma süresi sona ermeden tüketicinin onayı ile ifasına başlanan hizmetlere ilişkin kanuni istisna, ancak mevzuatta öngörülen şartların sağlanması halinde uygulanır. Üyeliğin aktive edilmesi tek başına cayma hakkının kaybedildiği anlamına gelmez.",
+          "Geçerli cayma bildiriminin hizmet sağlayıcıya ulaşmasından itibaren en geç 14 gün içinde tahsil edilen bedel, tüketicinin satın alırken kullandığı ödeme aracına uygun şekilde, masrafsız ve tek seferde iade edilir.",
+          "Cayma, iptal ve iade talepleri destek@neyeihtiyacvar.com adresine, atilla.alici@hs01.kep.tr KEP adresine veya Platformda ilan edilen diğer destek kanallarına iletilebilir.",
           "İade değerlendirmesinde üyeliğin aktive edilip edilmediği, hizmetin sunulmaya başlanıp başlanmadığı, talebin nedeni, kullanılan üyelik dönemi, varsa kampanya veya promosyon koşulları ve emredici mevzuat hükümleri dikkate alınır.",
-          "Neye İhtiyaç Var'ın kendi kusuru nedeniyle satın alınan dijital üyelik hizmetini sunamaması halinde sunulamayan hizmete ilişkin uygun iade veya düzeltme sağlanır.",
-          "İşletmenin ciddi veya tekrarlanan mevzuat, güvenlik ya da sözleşme ihlali nedeniyle üyeliğinin sona erdirilmesi halinde kullanılmayan döneme ilişkin iade, olayın niteliği ve uygulanması zorunlu mevzuat hükümleri dikkate alınarak değerlendirilir.",
-          "Bu madde, emredici mevzuattan doğan ve sözleşmeyle sınırlandırılması mümkün olmayan hakları ortadan kaldırmaz. Ayrıntılı esaslar İptal ve İade Politikası'nda açıklanır."
+          "Neye İhtiyaç Var'ın kendi kusuru nedeniyle satın alınan dijital üyelik hizmetinin hiç sunulamaması halinde tahsil edilen bedelin tamamı, kısmen sunulamaması halinde ise sunulamayan hizmet oranındaki bedel iade edilir.",
+          "İşletmenin doğrulanmış ciddi veya tekrarlanan mevzuat, güvenlik ya da sözleşme ihlali nedeniyle üyeliğinin haklı sebeple sona erdirilmesi halinde, emredici mevzuattan ve Platformun kendi kusurundan doğan haklar saklı kalmak üzere kullanılmayan üyelik dönemi için ücret iadesi yapılmaz.",
+          "Bu madde, emredici mevzuattan doğan ve sözleşmeyle sınırlandırılması mümkün olmayan hakları ortadan kaldırmaz. Ayrıntılı esaslar Cayma, İptal ve İade Politikası'nda açıklanır."
         ]
       },
       {
@@ -424,7 +440,7 @@ export const legalDocuments: LegalDocumentData[] = [
   },
   {
     slug: "iptal-iade-politikasi",
-    title: "İptal ve İade Politikası",
+    title: "Cayma, İptal ve İade Politikası",
     summary:
       "Yıllık işletme üyeliklerinde iptal, fesih ve ücret iadesi taleplerinin değerlendirilmesine ilişkin esaslar.",
     sections: [
@@ -432,7 +448,7 @@ export const legalDocuments: LegalDocumentData[] = [
         title: "Sürüm Bilgisi",
         paragraphs: [
           `Politika sürümü: ${MEMBERSHIP_LEGAL_VERSION}`,
-          "Yürürlük tarihi: Yayın öncesinde belirlenecek"
+          `Yürürlük tarihi: ${MEMBERSHIP_LEGAL_EFFECTIVE_DATE}`
         ]
       },
       {
@@ -443,37 +459,60 @@ export const legalDocuments: LegalDocumentData[] = [
         ]
       },
       {
-        title: "2. İptal veya İade Talebi Nasıl Yapılır?",
+        title: "2. Cayma, İptal veya İade Talebi Nasıl Yapılır?",
         paragraphs: [
-          "İşletme iptal veya iade talebini destek@neyeihtiyacvar.com adresine ya da atilla.alici@hs01.kep.tr KEP adresine iletebilir.",
-          "Talebin hızlı değerlendirilebilmesi için işletme adı, hesapta kayıtlı e-posta veya telefon bilgisi, ilgili üyelik ve talebin kısa gerekçesi belirtilmelidir."
+          "Üyelik esas olarak ticari veya mesleki amaçla satın alınır. Bu amaçla hareket eden alıcılara tüketici mevzuatındaki 14 günlük cayma hakkı kendiliğinden uygulanmaz.",
+          "İşlemin tüketici işlemi niteliğinde olması halinde tüketici, kanuni istisnalar saklı kalmak üzere sözleşmenin kurulduğu tarihten itibaren 14 gün içinde herhangi bir gerekçe göstermeden ve cezai şart ödemeden cayabilir.",
+          "Cayma hakkı konusunda usulüne uygun bilgilendirme yapılmazsa cayma süresi, normal cayma süresinin bitiminden itibaren bir yıl sonra sona erer. Bu süre içinde gerekli bilgilendirme yapılırsa 14 günlük cayma süresi bilgilendirme tarihinden itibaren başlar.",
+          "Cayma süresi sona ermeden tüketicinin onayı ile ifasına başlanan hizmetlere ilişkin kanuni istisna, ancak mevzuatta öngörülen şartların sağlanması halinde uygulanır. Üyeliğin aktive edilmesi tek başına cayma hakkının kaybedildiği anlamına gelmez.",
+          "Geçerli cayma bildiriminin hizmet sağlayıcıya ulaşmasından itibaren en geç 14 gün içinde tahsil edilen bedel, tüketicinin satın alırken kullandığı ödeme aracına uygun şekilde, masrafsız ve tek seferde iade edilir.",
+          "Cayma bildirimi destek@neyeihtiyacvar.com adresine, atilla.alici@hs01.kep.tr KEP adresine veya hizmet sağlayıcının belirtilen posta adresine yazılı olarak iletilebilir.",
+          "Tüketici, örnek cayma formunu kullanabileceği gibi cayma kararını açıkça bildiren başka bir yazılı beyan da kullanabilir.",
+          "Talebin hızlı değerlendirilebilmesi için ilgili üyelik ve hesap bilgileri belirtilebilir. Kanuni cayma hakkının kullanılması için gerekçe gösterilmesi zorunlu değildir."
+        ]
+      },
+      {
+        title: "Örnek Cayma Bildirim Formu",
+        paragraphs: [
+          "Muhatap: Atilla Alıcı – TEKNONET BİLGİSAYAR YAZILIM",
+          "Adres: Ahmet Yesevi Mah. Çardak Cad. No: 33/1 Merkez / Osmaniye",
+          "E-posta: destek@neyeihtiyacvar.com",
+          "Bu form ile aşağıda belirtilen hizmetin sunulmasına ilişkin sözleşmeden cayma hakkımı kullandığımı bildiririm.",
+          "Hizmetin adı: Neye İhtiyaç Var İşletme Üyeliği",
+          "Sipariş veya sözleşme tarihi: ................................",
+          "Tüketicinin adı ve soyadı: ................................",
+          "Tüketicinin adresi: ................................",
+          "Bildirim tarihi: ................................",
+          "İmza (yalnızca kağıt ortamında gönderilmesi halinde): ................................"
         ]
       },
       {
         title: "3. Değerlendirme Esasları",
         paragraphs: [
           "Her iptal veya iade talebi; üyeliğin aktivasyon durumu, hizmetin sunulmaya başlanıp başlanmadığı, kullanılan süre, talebin nedeni, varsa promosyon veya kampanya, tarafların kusuru ve uygulanması zorunlu mevzuat hükümleri dikkate alınarak değerlendirilir.",
+          "Ödemesi doğrulanmış ancak henüz aktive edilmemiş üyeliklerin iptalinde veya işletme başvurusunun reddedilmesi halinde tahsil edilen üyelik bedelinin tamamı iade edilir.",
+          "İade talepleri en geç 7 iş günü içerisinde sonuçlandırılır. Onaylanan iadeler en geç 14 takvim günü içerisinde başlatılır. Mevzuatın öngördüğü daha kısa süreler ve zorunlu iade yükümlülükleri saklıdır.",
           "Bu politika, kanunen vazgeçilmesi mümkün olmayan bir hakkı kaldıracak veya sınırlandıracak şekilde uygulanmaz."
         ]
       },
       {
         title: "4. Neye İhtiyaç Var Kaynaklı Hizmet Sunulamaması",
         paragraphs: [
-          "Satın alınan dijital üyelik hizmetinin Neye İhtiyaç Var'ın kendi kusuru nedeniyle hiç sunulamaması halinde ilgili hizmet bedeli için uygun iade veya düzeltme yapılır.",
-          "Hizmetin yalnızca bir bölümünün sunulabildiği durumlarda olayın niteliğine göre sunulamayan bölüm veya süre dikkate alınarak uygun çözüm belirlenir."
+          "Satın alınan dijital üyelik hizmetinin Neye İhtiyaç Var'ın kendi kusuru nedeniyle hiç sunulamaması halinde tahsil edilen bedelin tamamı iade edilir.",
+          "Hizmetin yalnızca bir bölümünün sunulabildiği durumlarda sunulamayan hizmet veya süre oranında iade yapılır."
         ]
       },
       {
         title: "5. İşletmenin Talebiyle Erken Sonlandırma",
         paragraphs: [
-          "İşletme üyeliğinin sona erdirilmesini talep edebilir. Üyeliğin erken sonlandırılması, her durumda kullanılmayan sürenin tamamının otomatik olarak nakden iade edileceği anlamına gelmez.",
+          "İşletme üyeliğinin sona erdirilmesini talep edebilir. Aktive edilmiş üyeliğin İşletmenin kendi isteğiyle erken sonlandırılması halinde, emredici mevzuattan doğan haklar ve Platformun sözleşmeye aykırılığından doğan haklar saklı kalmak üzere otomatik ücret iadesi yapılmaz.",
           "Varsa iade tutarı; hizmetin aktivasyonu, kullanılan dönem, sağlanan dijital hizmetler, kampanya veya promosyon koşulları ve uygulanması zorunlu mevzuat dikkate alınarak değerlendirilir."
         ]
       },
       {
         title: "6. Sözleşme veya Mevzuat İhlali",
         paragraphs: [
-          "Sahte veya yanıltıcı bilgi, hukuka aykırı faaliyet, zorunlu yetki veya belge eksikliği, üçüncü kişi haklarının ihlali, güvenlik ihlali veya sözleşmenin ciddi ya da tekrarlanan ihlali nedeniyle üyeliğin askıya alınması veya sona erdirilmesi halinde iade talebi olayın niteliğine göre değerlendirilir.",
+          "Sahte veya yanıltıcı bilgi, hukuka aykırı faaliyet, zorunlu yetki veya belge eksikliği, üçüncü kişi haklarının ihlali, güvenlik ihlali veya sözleşmenin ciddi ya da tekrarlanan ihlalinin doğrulanması sonucunda üyeliğin haklı sebeple sona erdirilmesi halinde, emredici mevzuattan ve Platformun kendi kusurundan doğan haklar saklı kalmak üzere kullanılmayan üyelik dönemi için ücret iadesi yapılmaz.",
           "Bu hüküm, emredici mevzuattan doğan hak ve sorumlulukları ortadan kaldırmaz."
         ]
       },
@@ -487,7 +526,9 @@ export const legalDocuments: LegalDocumentData[] = [
       {
         title: "8. İadenin Yapılma Yöntemi",
         paragraphs: [
-          "İade kararı verilmesi halinde, teknik ve hukuki olarak mümkün olduğu ölçüde ödeme yapılan kanal esas alınır. Bankaların işlem süreleri Neye İhtiyaç Var'ın doğrudan kontrolü dışında olabilir.",
+          "Kredi kartı veya banka kartı ile yapılan ödemelerin iadeleri, ödeme yapılan karta ilgili banka veya ödeme hizmeti sağlayıcısı aracılığıyla gerçekleştirilir.",
+          "Havale/EFT ödemelerinin iadeleri, ödemeyi yapan kişiye ait doğrulanmış banka hesabına gerçekleştirilir.",
+          "İade işleminin banka tarafından hesaba veya karta yansıtılma süresi bankanın işlem süreçlerine bağlıdır. Mevzuattan doğan zorunlu iade süreleri saklıdır.",
           "İade işleminin durumu hakkında İşletmeye kayıtlı iletişim kanalları üzerinden bilgi verilebilir."
         ]
       },
@@ -514,6 +555,136 @@ export const legalDocuments: LegalDocumentData[] = [
           "E-posta: destek@neyeihtiyacvar.com",
           "KEP: atilla.alici@hs01.kep.tr",
           "Esnaf Sicil No: 44745 — Oda Sicil No: 1537"
+        ]
+      }
+    ]
+  }
+  ,
+  {
+    slug: "teslimat-iade-sartlari",
+    title: "Teslimat ve İade Şartları",
+    summary: "Dijital işletme üyeliğinin teslimi, aktivasyonu ve ücret iadesi şartları.",
+    sections: [
+      {
+        title: "Belge Bilgileri",
+        paragraphs: [
+          `Belge sürümü: ${MEMBERSHIP_LEGAL_VERSION}`,
+          `Yürürlük tarihi: ${MEMBERSHIP_LEGAL_EFFECTIVE_DATE}`
+        ]
+      },
+      {
+        title: "1. Hizmetin Niteliği",
+        paragraphs: [
+          "Neye İhtiyaç Var tarafından satılan KOBİ işletme üyeliği, elektronik ortamda sunulan yıllık dijital platform ve dijital vitrin hizmetidir.",
+          "Fiziksel ürün gönderimi, kargo veya nakliye işlemi bulunmaz. Teslimat ücreti alınmaz."
+        ]
+      },
+      {
+        title: "2. Hizmetin Teslimi ve Aktivasyonu",
+        paragraphs: [
+          "Yeni işletme üyelikleri, ödeme doğrulaması ve gerekli işletme inceleme süreçlerinin tamamlanmasının ardından aktive edilir.",
+          "Yeni işletme üyelikleri, ödemenin doğrulanması ve gerekli başvuru bilgi ve belgelerinin eksiksiz sunulmasından itibaren en geç 1 iş günü içerisinde aktive edilir veya başvurunun reddedilmesi halinde İşletmeye bilgi verilir. 0 TL üyeliklerde ödeme doğrulaması şartı aranmaz.",
+          "Promosyon sonucunda 0 TL olan üyeliklerde ödeme şartı aranmaz.",
+          "Üyelik başlangıç ve bitiş tarihleri işletme hesabında gösterilir. Yenileme işlemlerinde yeni üyelik dönemi mevcut üyelik şartlarına göre belirlenir."
+        ]
+      },
+      {
+        title: "3. Teslimat Sorunları",
+        paragraphs: [
+          "Ödeme yapılmasına rağmen üyelik hizmetinin sunulmaması halinde İşletme destek kanallarına başvurabilir.",
+          "Platform kaynaklı olarak hiç sunulamayan hizmet için tam, kısmen sunulamayan hizmet için ilgili hizmet oranında iade yapılır."
+        ]
+      },
+      {
+        title: "4. İptal ve İade",
+        paragraphs: [
+          "Henüz aktive edilmemiş ücretli üyeliğin iptal edilmesi veya işletme başvurusunun reddedilmesi halinde tahsil edilen üyelik bedelinin tamamı iade edilir.",
+          "Aktive edilmiş üyeliklerde cayma, iptal ve iade işlemleri Cayma, İptal ve İade Politikası hükümlerine göre değerlendirilir.",
+          "Kanuni cayma hakkının geçerli olarak kullanılması halinde tahsil edilen bedel, bildirimin ulaşmasından itibaren en geç 14 gün içinde masrafsız ve tek seferde iade edilir.",
+          "İade talepleri en geç 7 iş günü içerisinde sonuçlandırılır. Onaylanan iadeler en geç 14 takvim günü içerisinde başlatılır. Mevzuatın öngördüğü daha kısa süreler saklıdır."
+        ]
+      },
+      {
+        title: "5. İade Yöntemi",
+        paragraphs: [
+          "Kartlı ödemeler ödeme yapılan karta, Havale/EFT ödemeleri ödemeyi yapan kişiye ait doğrulanmış banka hesabına iade edilir.",
+          "Promosyonla 0 TL olan üyeliklerde parasal iade yapılmaz."
+        ]
+      },
+      {
+        title: "6. İletişim",
+        paragraphs: [
+          "Hizmet sağlayıcı: Atilla Alıcı – TEKNONET BİLGİSAYAR YAZILIM",
+          "E-posta: destek@neyeihtiyacvar.com",
+          "KEP: atilla.alici@hs01.kep.tr"
+        ]
+      }
+    ]
+  },
+  {
+    slug: "on-bilgilendirme-formu",
+    title: "Ön Bilgilendirme Formu",
+    summary: "İşletme üyeliği satın alınmadan önce hizmet, fiyat, ödeme ve iade koşullarına ilişkin bilgilendirme.",
+    sections: [
+      {
+        title: "Belge Bilgileri",
+        paragraphs: [
+          `Belge sürümü: ${MEMBERSHIP_LEGAL_VERSION}`,
+          `Yürürlük tarihi: ${MEMBERSHIP_LEGAL_EFFECTIVE_DATE}`
+        ]
+      },
+      {
+        title: "1. Hizmet Sağlayıcı",
+        paragraphs: [
+          "Atilla Alıcı – TEKNONET BİLGİSAYAR YAZILIM",
+          "Adres: Ahmet Yesevi Mah. Çardak Cad. No: 33/1 Merkez / Osmaniye",
+          "Telefon: 0532 566 58 99",
+          "E-posta: destek@neyeihtiyacvar.com",
+          "KEP: atilla.alici@hs01.kep.tr",
+          "Esnaf Sicil No: 44745 — Oda Sicil No: 1537"
+        ]
+      },
+      {
+        title: "2. Satın Alınan Hizmet",
+        paragraphs: [
+          "KOBİ yıllık işletme üyeliği ve dijital vitrin hizmeti sunulur.",
+          "Satın alınacak üyeliğin kapsamı, hizmet hakları ve kullanım sınırları ödeme ekranında gösterilir."
+        ]
+      },
+      {
+        title: "3. Fiyat ve Ödeme",
+        paragraphs: [
+          "Üyeliğin yıllık liste fiyatı, varsa kampanya ve promosyon indirimleri ile KDV dahil ödenecek nihai tutar satın alma işlemi öncesinde gösterilir.",
+          "Ödemeler ödeme ekranında etkin olan yöntemlerle gerçekleştirilir.",
+          "Kartlı ödeme altyapısı etkinleştirildiğinde kredi kartı ve banka kartı ile güvenli ödeme yapılabilir."
+        ]
+      },
+      {
+        title: "4. Hizmet Süresi ve Teslimat",
+        paragraphs: [
+          "Üyelik 12 aylık dijital hizmettir. Fiziksel teslimat veya kargo ücreti bulunmaz.",
+          "Aktivasyon ve işletme vitrininin yayımlanması ilgili ödeme doğrulaması ve işletme inceleme süreçlerine tabidir.",
+          "Yeni işletme üyelikleri, ödemenin doğrulanması ve gerekli başvuru bilgi ve belgelerinin eksiksiz sunulmasından itibaren en geç 1 iş günü içerisinde aktive edilir veya başvurunun reddedilmesi halinde İşletmeye bilgi verilir. 0 TL üyeliklerde ödeme doğrulaması şartı aranmaz.",
+          "Üyelik kendiliğinden yenilenmez ve otomatik tahsilat yapılmaz."
+        ]
+      },
+      {
+        title: "5. Cayma, İptal ve İade",
+        paragraphs: [
+          "Üyelik esas olarak ticari veya mesleki amaçla satın alınan işletme hizmetidir.",
+          "Üyelik esas olarak ticari veya mesleki amaçla satın alınır. Bu amaçla hareket eden alıcılara tüketici mevzuatındaki 14 günlük cayma hakkı kendiliğinden uygulanmaz.",
+          "İşlemin tüketici işlemi niteliğinde olması halinde tüketici, kanuni istisnalar saklı kalmak üzere sözleşmenin kurulduğu tarihten itibaren 14 gün içinde herhangi bir gerekçe göstermeden ve cezai şart ödemeden cayabilir.",
+          "Cayma hakkı konusunda usulüne uygun bilgilendirme yapılmazsa cayma süresi, normal cayma süresinin bitiminden itibaren bir yıl sonra sona erer. Bu süre içinde gerekli bilgilendirme yapılırsa 14 günlük cayma süresi bilgilendirme tarihinden itibaren başlar.",
+          "Cayma süresi sona ermeden tüketicinin onayı ile ifasına başlanan hizmetlere ilişkin kanuni istisna, ancak mevzuatta öngörülen şartların sağlanması halinde uygulanır. Üyeliğin aktive edilmesi tek başına cayma hakkının kaybedildiği anlamına gelmez.",
+          "Geçerli cayma bildiriminin hizmet sağlayıcıya ulaşmasından itibaren en geç 14 gün içinde tahsil edilen bedel, tüketicinin satın alırken kullandığı ödeme aracına uygun şekilde, masrafsız ve tek seferde iade edilir.",
+          "Cayma bildirimi destek@neyeihtiyacvar.com adresine, atilla.alici@hs01.kep.tr KEP adresine veya belirtilen posta adresine yazılı olarak iletilebilir. Örnek cayma formu politika belgesinde yer alır.",
+          "Ayrıntılı koşullar Cayma, İptal ve İade Politikası ile Teslimat ve İade Şartları belgelerinde açıklanır."
+        ]
+      },
+      {
+        title: "6. Uyuşmazlıklar",
+        paragraphs: [
+          "Tarafların uyuşmazlığın niteliğine göre kanunen görevli ve yetkili mercilere başvuru hakları saklıdır."
         ]
       }
     ]

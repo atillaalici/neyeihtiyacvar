@@ -170,8 +170,14 @@ public sealed class MembershipOrderHttpTests
                 PromotionCode: null,
                 RegistrationDraft: draft,
                 LegalAccepted: true,
-                LegalVersion: "2.0",
-                ExpectedAmount: price.EffectiveAnnualPrice);
+                LegalVersion: "3.0",
+                ExpectedAmount: price.EffectiveAnnualPrice,
+                ExpectedPlanName: plan.Name,
+                ExpectedAnnualPrice: plan.AnnualPrice,
+                ExpectedServiceLimit: plan.ServiceLimit,
+                ExpectedWorkLimit: plan.WorkLimit,
+                ExpectedScopeConfirmed: true,
+                ExpectedEffectivePrice: price.EffectiveAnnualPrice);
 
             // Sozlesme onayi zorunlu olmali.
             using var unaccepted = await client.PostAsJsonAsync(
@@ -181,7 +187,7 @@ public sealed class MembershipOrderHttpTests
             Assert.Equal(HttpStatusCode.BadRequest, unaccepted.StatusCode);
 
             // Eksik ve eski sozlesme surumleri reddedilmeli.
-            foreach (var version in new string?[] { null, "", "2026-11-25" })
+            foreach (var version in new string?[] { null, "", "2026-11-25", "2.0" })
             {
                 using var invalidVersion = await client.PostAsJsonAsync(
                     "/api/membership-orders",
@@ -194,6 +200,30 @@ public sealed class MembershipOrderHttpTests
 
                 Assert.Equal(
                     "legal_version_mismatch",
+                    error.RootElement.GetProperty("code").GetString());
+            }
+
+
+            // Onaylanan paket kapsami degistirilememeli.
+            foreach (var invalidScope in new[]
+            {
+                request with { ExpectedScopeConfirmed = false },
+                request with { ExpectedEffectivePrice = price.EffectiveAnnualPrice + 1m },
+                request with { ExpectedPlanName = "Invalid plan" },
+                request with { ExpectedAnnualPrice = plan.AnnualPrice + 1m },
+                request with { ExpectedServiceLimit = plan.ServiceLimit + 1 },
+                request with { ExpectedWorkLimit = (plan.WorkLimit ?? 0) + 1 }
+            })
+            {
+                using var invalid = await client.PostAsJsonAsync(
+                    "/api/membership-orders", invalidScope);
+
+                Assert.Equal(HttpStatusCode.Conflict, invalid.StatusCode);
+
+                using var error = JsonDocument.Parse(
+                    await invalid.Content.ReadAsStringAsync());
+
+                Assert.Equal("legal_scope_mismatch",
                     error.RootElement.GetProperty("code").GetString());
             }
 
@@ -261,13 +291,13 @@ public sealed class MembershipOrderHttpTests
             Assert.Equal(plan.VideoEnabled, features.RootElement.GetProperty("VideoEnabled").GetBoolean());
             Assert.Equal("awaiting_transfer", order.PaymentStatus);
 
-            // Her iki sozlesmenin dogru surumle kaydedildigini dogrula.
+            // Dort yasal belgenin dogru surumle kaydedildigini dogrula.
             var acceptances = await verify.LegalAcceptances
                 .AsNoTracking()
                 .Where(x => x.MembershipOrderId == orderId)
                 .ToListAsync();
 
-            Assert.Equal(2, acceptances.Count);
+            Assert.Equal(4, acceptances.Count);
 
             Assert.Contains(acceptances,
                 x => x.DocumentCode == "ucretli-isletme-uyeligi");
@@ -275,9 +305,15 @@ public sealed class MembershipOrderHttpTests
             Assert.Contains(acceptances,
                 x => x.DocumentCode == "iptal-iade-politikasi");
 
+            Assert.Contains(acceptances,
+                x => x.DocumentCode == "teslimat-iade-sartlari");
+
+            Assert.Contains(acceptances,
+                x => x.DocumentCode == "on-bilgilendirme-formu");
+
             Assert.All(acceptances, acceptance =>
             {
-                Assert.Equal("2.0", acceptance.DocumentVersion);
+                Assert.Equal("3.0", acceptance.DocumentVersion);
                 Assert.Equal(user.Id, acceptance.UserId);
                 Assert.Equal("kobi", acceptance.PlanCode);
                 Assert.Equal("initial_membership", acceptance.ActionType);

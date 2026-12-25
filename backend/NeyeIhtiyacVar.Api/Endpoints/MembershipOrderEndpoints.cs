@@ -362,6 +362,18 @@ public static class MembershipOrderEndpoints
                     finalAmount
                 });
 
+            if (!request.ExpectedScopeConfirmed ||
+                request.ExpectedPlanName != plan.Name ||
+                request.ExpectedAnnualPrice != plan.AnnualPrice ||
+                request.ExpectedEffectivePrice != pricing.EffectiveAnnualPrice ||
+                request.ExpectedServiceLimit != plan.ServiceLimit ||
+                request.ExpectedWorkLimit != plan.WorkLimit)
+                return Results.Conflict(new
+                {
+                    message = "Paket bilgileri değişti veya doğrulanamadı. Güncel bilgileri yeniden onaylayınız.",
+                    code = "legal_scope_mismatch"
+                });
+
             var now = DateTime.UtcNow;
 
             var bankAccount = await db.BankAccountSettings
@@ -439,11 +451,7 @@ public static class MembershipOrderEndpoints
 
             db.MembershipOrders.Add(order);
 
-            foreach (var documentCode in new[]
-            {
-                "ucretli-isletme-uyeligi",
-                "iptal-iade-politikasi"
-            })
+            foreach (var documentCode in MembershipLegalVersion.CurrentDocuments)
             {
                 db.LegalAcceptances.Add(new LegalAcceptance
                 {
@@ -628,7 +636,13 @@ public sealed record CreateMembershipOrderRequest(
     MembershipRegistrationDraft? RegistrationDraft,
     bool LegalAccepted,
     decimal? ExpectedAmount = null,
-    string? LegalVersion = null);
+    string? LegalVersion = null,
+    string? ExpectedPlanName = null,
+    decimal? ExpectedAnnualPrice = null,
+    int? ExpectedServiceLimit = null,
+    int? ExpectedWorkLimit = null,
+    bool ExpectedScopeConfirmed = false,
+    decimal? ExpectedEffectivePrice = null);
 
 public sealed record MembershipRegistrationDraft(
     string BusinessName,

@@ -118,6 +118,7 @@ public static class MembershipRenewalEndpoints
                 campaignDiscountPercent = pricing.DiscountPercent,
                 campaignDiscountAmount = pricing.DiscountAmount,
                 serviceLimit = plan.ServiceLimit,
+                workLimit = plan.WorkLimit,
                 startsAtUtc = calculation.StartsAtUtc,
                 expiresAtUtc = calculation.ExpiresAtUtc,
                 isEarlyRenewal = calculation.IsEarlyRenewal,
@@ -254,7 +255,13 @@ public static class MembershipRenewalEndpoints
         decimal ExpectedAmount,
         bool LegalAccepted,
         string? PromotionCode = null,
-    string? LegalVersion = null);
+    string? LegalVersion = null,
+    string? ExpectedPlanName = null,
+    decimal? ExpectedAnnualPrice = null,
+    int? ExpectedServiceLimit = null,
+    int? ExpectedWorkLimit = null,
+    bool ExpectedScopeConfirmed = false,
+    decimal? ExpectedEffectivePrice = null);
 
     private static async Task<IResult> CreateRenewalOrderAsync(
         CreateRenewalOrderRequest request,
@@ -401,6 +408,18 @@ public static class MembershipRenewalEndpoints
                 payableAmount = finalAmount
             });
 
+        if (!request.ExpectedScopeConfirmed ||
+            request.ExpectedPlanName != plan.Name ||
+            request.ExpectedAnnualPrice != plan.AnnualPrice ||
+                request.ExpectedEffectivePrice != pricing.EffectiveAnnualPrice ||
+            request.ExpectedServiceLimit != plan.ServiceLimit ||
+            request.ExpectedWorkLimit != plan.WorkLimit)
+            return Results.Conflict(new
+            {
+                message = "Paket bilgileri değişti veya doğrulanamadı. Güncel bilgileri yeniden onaylayınız.",
+                code = "legal_scope_mismatch"
+            });
+
         var bankAccount = await db.BankAccountSettings
             .AsNoTracking()
             .FirstOrDefaultAsync(x => x.IsActive, cancellationToken);
@@ -484,11 +503,7 @@ public static class MembershipRenewalEndpoints
 
         db.MembershipOrders.Add(order);
 
-        foreach (var documentCode in new[]
-        {
-            "ucretli-isletme-uyeligi",
-            "iptal-iade-politikasi"
-        })
+        foreach (var documentCode in MembershipLegalVersion.CurrentDocuments)
         {
             db.LegalAcceptances.Add(new LegalAcceptance
             {

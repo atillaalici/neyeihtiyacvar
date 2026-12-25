@@ -33,6 +33,7 @@ type MembershipPlanPrice = {
   campaignDiscountPercent: number;
   campaignDiscountAmount: number;
   serviceLimit: number;
+  workLimit: number | null;
 };
 
 
@@ -55,6 +56,7 @@ type RenewalQuote = {
     campaignName?: string | null;
     campaignDiscountPercent: number;
     serviceLimit: number;
+    workLimit: number | null;
     startsAtUtc: string;
     expiresAtUtc: string;
     isEarlyRenewal: boolean;
@@ -317,6 +319,7 @@ function MembershipPaymentContent({ isRenewalMode }: { isRenewalMode: boolean })
   const [billingSaving, setBillingSaving] = useState(false);
   const [billingError, setBillingError] = useState("");
   const [legalAccepted, setLegalAccepted] = useState(false);
+  const [acceptedLegalKey, setAcceptedLegalKey] = useState<string | null>(null);
   const [legalModalDocument, setLegalModalDocument] =
     useState<LegalDocumentData | null>(null);
 
@@ -405,6 +408,85 @@ function MembershipPaymentContent({ isRenewalMode }: { isRenewalMode: boolean })
   const giftMode = !isRenewalMode && first500?.available === true;
   const campaignPending = !isRenewalMode && campaignChecking;
   const campaignUnavailable = !isRenewalMode && !campaignChecking && !first500;
+
+  const legalPurchaseSummary = isRenewalMode
+    ? renewalQuote?.canRenew
+      ? {
+          name: renewalQuote.currentPlan.name,
+          serviceLimit: renewalQuote.renewal.serviceLimit,
+          workLimit: renewalQuote.renewal.workLimit,
+          annualPrice: renewalQuote.renewal.annualPrice,
+          effectivePrice: renewalQuote.renewal.effectiveAnnualPrice,
+          finalPrice: promoResult?.finalPrice ??
+            renewalQuote.renewal.effectiveAnnualPrice,
+        }
+      : null
+    : livePlan && !plansLoading && !plansError &&
+      !campaignPending && !campaignUnavailable
+      ? {
+          name: giftMode ? first500?.planName ?? livePlan.name : livePlan.name,
+          serviceLimit: livePlan.serviceLimit,
+          workLimit: livePlan.workLimit,
+          annualPrice: giftMode
+            ? first500?.annualPrice ?? livePlan.annualPrice
+            : livePlan.annualPrice,
+          effectivePrice: giftMode
+            ? livePlan.annualPrice
+            : livePlan.effectiveAnnualPrice,
+          finalPrice: giftMode
+            ? 0
+            : promoResult?.finalPrice ?? livePlan.effectiveAnnualPrice,
+        }
+      : null;
+
+  const legalSummaryReady = legalPurchaseSummary !== null &&
+    Number.isSafeInteger(legalPurchaseSummary.serviceLimit) &&
+    legalPurchaseSummary.serviceLimit > 0 &&
+    (legalPurchaseSummary.workLimit === null ||
+      (Number.isSafeInteger(legalPurchaseSummary.workLimit) &&
+        legalPurchaseSummary.workLimit > 0)) &&
+    Number.isFinite(legalPurchaseSummary.annualPrice) &&
+    Number.isFinite(legalPurchaseSummary.finalPrice) &&
+    Number.isFinite(legalPurchaseSummary.effectivePrice) &&
+    legalPurchaseSummary.effectivePrice > 0 &&
+    legalPurchaseSummary.effectivePrice <= legalPurchaseSummary.annualPrice &&
+    legalPurchaseSummary.finalPrice <= legalPurchaseSummary.effectivePrice &&
+    legalPurchaseSummary.annualPrice > 0 &&
+    legalPurchaseSummary.finalPrice >= 0 &&
+    legalPurchaseSummary.finalPrice <= legalPurchaseSummary.annualPrice;
+
+  const legalPurchaseKey = legalSummaryReady
+    ? JSON.stringify({
+        version: MEMBERSHIP_LEGAL_VERSION,
+        planCode,
+        isRenewalMode,
+        giftMode,
+        promotionCode: giftMode
+          ? "AUTO-FIRST500"
+          : promoResult?.code ?? null,
+        promotionOriginalPrice: promoResult?.originalPrice ?? null,
+        promotionDiscount: promoResult?.discountAmount ?? null,
+        membershipId: renewalQuote?.membershipId ?? null,
+        membershipStartsAt: renewalQuote?.startsAtUtc ?? null,
+        membershipExpiresAt: renewalQuote?.expiresAtUtc ?? null,
+        summary: legalPurchaseSummary,
+      })
+    : null;
+
+  const legalConsentValid =
+    legalAccepted &&
+    legalPurchaseKey !== null &&
+    acceptedLegalKey === legalPurchaseKey;
+
+  useEffect(() => {
+    if (acceptedLegalKey !== null &&
+        acceptedLegalKey !== legalPurchaseKey) {
+      setLegalAccepted(false);
+      setAcceptedLegalKey(null);
+    }
+  }, [acceptedLegalKey, legalPurchaseKey]);
+
+
 
   const registrationNames = useMemo(() => {
     if (isRenewalMode || typeof window === "undefined") {
@@ -696,9 +778,9 @@ function MembershipPaymentContent({ isRenewalMode }: { isRenewalMode: boolean })
       return;
     }
 
-    if (!legalAccepted) {
+    if (!legalConsentValid) {
       setPromoError(
-        "Devam etmek için Ücretli İşletme Üyeliği ve Dijital Vitrin Sözleşmesini kabul etmelisin.",
+        "Devam etmek için üyelik sözleşmesini ve ilgili yasal belgeleri okuyup onaylamalısın.",
       );
       return;
     }
@@ -785,6 +867,12 @@ function MembershipPaymentContent({ isRenewalMode }: { isRenewalMode: boolean })
             ...draft,
             legalAccepted: true,
             legalVersion: MEMBERSHIP_LEGAL_VERSION,
+            expectedPlanName: legalPurchaseSummary!.name,
+            expectedAnnualPrice: legalPurchaseSummary!.annualPrice,
+            expectedServiceLimit: legalPurchaseSummary!.serviceLimit,
+            expectedWorkLimit: legalPurchaseSummary!.workLimit,
+            expectedScopeConfirmed: legalConsentValid,
+            expectedEffectivePrice: legalPurchaseSummary!.effectivePrice,
           }),
         },
       );
@@ -990,7 +1078,7 @@ function MembershipPaymentContent({ isRenewalMode }: { isRenewalMode: boolean })
       return;
     }
 
-    if (!legalAccepted) {
+    if (!legalConsentValid) {
       setPromoError("Devam etmek için sözleşmeleri kabul etmelisin.");
       return;
     }
@@ -1037,6 +1125,12 @@ function MembershipPaymentContent({ isRenewalMode }: { isRenewalMode: boolean })
               promotionCode: promoResult?.code ?? null,
               legalAccepted: true,
               legalVersion: MEMBERSHIP_LEGAL_VERSION,
+            expectedPlanName: legalPurchaseSummary!.name,
+            expectedAnnualPrice: legalPurchaseSummary!.annualPrice,
+            expectedServiceLimit: legalPurchaseSummary!.serviceLimit,
+            expectedWorkLimit: legalPurchaseSummary!.workLimit,
+            expectedScopeConfirmed: legalConsentValid,
+            expectedEffectivePrice: legalPurchaseSummary!.effectivePrice,
             }),
           },
         );
@@ -1081,6 +1175,12 @@ function MembershipPaymentContent({ isRenewalMode }: { isRenewalMode: boolean })
             },
             legalAccepted: true,
             legalVersion: MEMBERSHIP_LEGAL_VERSION,
+            expectedPlanName: legalPurchaseSummary!.name,
+            expectedAnnualPrice: legalPurchaseSummary!.annualPrice,
+            expectedServiceLimit: legalPurchaseSummary!.serviceLimit,
+            expectedWorkLimit: legalPurchaseSummary!.workLimit,
+            expectedScopeConfirmed: legalConsentValid,
+            expectedEffectivePrice: legalPurchaseSummary!.effectivePrice,
           }),
         },
       );
@@ -1782,7 +1882,7 @@ function MembershipPaymentContent({ isRenewalMode }: { isRenewalMode: boolean })
                     plansLoading ||
                     !!plansError ||
                     !livePlan ||
-                    !legalAccepted
+                    !legalConsentValid
                   }
                   className="mt-5 w-full rounded-xl bg-emerald-700 px-5 py-3 text-sm font-black text-white shadow-sm transition hover:bg-emerald-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
@@ -1802,9 +1902,13 @@ function MembershipPaymentContent({ isRenewalMode }: { isRenewalMode: boolean })
               <label className="flex cursor-pointer items-start gap-3">
                 <input
                   type="checkbox"
-                  checked={legalAccepted}
+                  checked={legalConsentValid}
+                  disabled={!legalSummaryReady || promoApplying}
                   onChange={(event) => {
                     setLegalAccepted(event.target.checked);
+                    setAcceptedLegalKey(
+                      event.target.checked ? legalPurchaseKey : null,
+                    );
                     if (event.target.checked) {
                       setPromoError("");
                     }
@@ -1821,9 +1925,9 @@ function MembershipPaymentContent({ isRenewalMode }: { isRenewalMode: boolean })
                     }
                     className="font-semibold text-foreground underline underline-offset-2"
                   >
-                    Ücretli İşletme Üyeliği ve Dijital Vitrin Sözleşmesi
+                    Mesafeli Hizmet Satış ve İşletme Üyeliği Sözleşmesi
                   </button>
-                  &apos;ni okudum ve kabul ediyorum.{" "}
+                  &apos;ni,{" "}
                   <button
                     type="button"
                     onClick={() =>
@@ -1833,9 +1937,33 @@ function MembershipPaymentContent({ isRenewalMode }: { isRenewalMode: boolean })
                     }
                     className="font-semibold text-foreground underline underline-offset-2"
                   >
-                    İptal ve İade Politikası
+                    Cayma, İptal ve İade Politikası
                   </button>
-                  &apos;nı inceledim.
+                  &apos;nı,{" "}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLegalModalDocument(
+                        getLegalDocument("teslimat-iade-sartlari") ?? null,
+                      )
+                    }
+                    className="font-semibold text-foreground underline underline-offset-2"
+                  >
+                    Teslimat ve İade Şartları
+                  </button>
+                  &apos;nı ve{" "}
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setLegalModalDocument(
+                        getLegalDocument("on-bilgilendirme-formu") ?? null,
+                      )
+                    }
+                    className="font-semibold text-foreground underline underline-offset-2"
+                  >
+                    Ön Bilgilendirme Formu
+                  </button>
+                  &apos;nu okudum ve kabul ediyorum.
                 </span>
               </label>
             </div>
@@ -1868,7 +1996,7 @@ function MembershipPaymentContent({ isRenewalMode }: { isRenewalMode: boolean })
                     !!plansError ||
                     !livePlan ||
                     !billingSaved ||
-                    !legalAccepted
+                    !legalConsentValid
                   }
                   className="rounded-xl bg-orange-600 px-5 py-2 text-sm font-bold text-white transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
@@ -1896,7 +2024,7 @@ function MembershipPaymentContent({ isRenewalMode }: { isRenewalMode: boolean })
                      )) ||
                     billingSaving ||
                     !billingSaved ||
-                    !legalAccepted
+                    !legalConsentValid
                   }
                   className="rounded-xl bg-orange-600 px-5 py-2 text-sm font-bold text-white transition hover:bg-orange-700 disabled:cursor-not-allowed disabled:opacity-60"
                 >
@@ -2194,6 +2322,54 @@ function MembershipPaymentContent({ isRenewalMode }: { isRenewalMode: boolean })
 
             <div className="overflow-y-auto px-5 py-5 sm:px-7 sm:py-6">
               <div className="space-y-7">
+                {legalModalDocument.slug === "on-bilgilendirme-formu" && (
+                  <section className="rounded-xl border border-orange-200 bg-orange-50/60 p-4">
+                    <h3 className="mb-3 font-bold text-slate-950">
+                      Satın Alınan Hizmet ve Ödeme Bilgileri
+                    </h3>
+
+                    {legalSummaryReady && legalPurchaseSummary ? (
+                      <dl className="space-y-3 text-sm">
+                        {[
+                          ["Üyelik paketi", legalPurchaseSummary.name],
+                          ["Üyelik süresi", "12 ay"],
+                          ["Hizmet grubu hakkı", legalPurchaseSummary.serviceLimit],
+                          ["Grup başına alt hizmet", legalPurchaseSummary.workLimit ?? "Sınırsız"],
+                          ["Toplam alt hizmet hakkı",
+                            legalPurchaseSummary.workLimit === null
+                              ? "Sınırsız"
+                              : legalPurchaseSummary.serviceLimit * legalPurchaseSummary.workLimit],
+                          ["Normal yıllık fiyat",
+                            legalPurchaseSummary.annualPrice.toLocaleString("tr-TR") + " TL"],
+                          ["Toplam indirim",
+                            (legalPurchaseSummary.annualPrice - legalPurchaseSummary.finalPrice)
+                              .toLocaleString("tr-TR") + " TL"],
+                          ["Teslimat ücreti", "0 TL"],
+                          ["Ödeme yöntemi",
+                            legalPurchaseSummary.finalPrice === 0
+                              ? "Ücretsiz üyelik"
+                              : "Havale/EFT"],
+                        ].map(([label, value]) => (
+                          <div key={label} className="flex justify-between gap-4">
+                            <dt className="text-slate-600">{label}</dt>
+                            <dd className="text-right font-semibold text-slate-950">{value}</dd>
+                          </div>
+                        ))}
+                        <div className="flex items-center justify-between gap-4 border-t border-orange-200 pt-3">
+                          <dt className="font-bold">Ödenecek toplam (KDV dahil)</dt>
+                          <dd className="text-xl font-black text-orange-600">
+                            {legalPurchaseSummary.finalPrice.toLocaleString("tr-TR")} TL
+                          </dd>
+                        </div>
+                      </dl>
+                    ) : (
+                      <p role="alert" className="text-sm text-red-700">
+                        Güncel paket ve fiyat bilgileri henüz doğrulanamadı.
+                      </p>
+                    )}
+                  </section>
+                )}
+
                 {legalModalDocument.sections.map((section) => (
                   <section key={section.title}>
                     <h3 className="font-display text-base font-bold text-slate-950 sm:text-lg">

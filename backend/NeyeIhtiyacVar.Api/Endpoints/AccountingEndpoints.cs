@@ -827,13 +827,14 @@ public static class AccountingEndpoints
                 message = "Sipariş kayıt bilgileri eksik."
             });
 
-        var legalCount = await db.LegalAcceptances.CountAsync(x =>
-            x.MembershipOrderId == id &&
-            x.UserId == user.Id &&
-            (x.DocumentCode == "ucretli-isletme-uyeligi" ||
-             x.DocumentCode == "iptal-iade-politikasi"));
+        var legalRecords = await db.LegalAcceptances
+            .AsNoTracking()
+            .Where(x =>
+                x.MembershipOrderId == id &&
+                x.UserId == user.Id)
+            .ToListAsync();
 
-        if (legalCount != 2)
+        if (!MembershipLegalVersion.HasRequiredDocuments(legalRecords))
             return Results.Conflict(new
             {
                 message = "Sipariş sözleşme kayıtları eksik."
@@ -1065,15 +1066,17 @@ public static class AccountingEndpoints
                 message = "Onaylanmış bir sonraki üyelik dönemi zaten var."
             });
 
-        var legalCount = await db.LegalAcceptances.CountAsync(x =>
-            x.MembershipOrderId == order.Id &&
-            x.UserId == order.UserId &&
-            x.ActionType == "membership_renewal" &&
-            x.FinalPrice == order.FinalAmount &&
-            (x.DocumentCode == "ucretli-isletme-uyeligi" ||
-             x.DocumentCode == "iptal-iade-politikasi"));
+        var legalRecords = await db.LegalAcceptances
+            .AsNoTracking()
+            .Where(x =>
+                x.MembershipOrderId == order.Id &&
+                x.UserId == order.UserId)
+            .ToListAsync();
 
-        if (legalCount != 2)
+        if (!MembershipLegalVersion.HasRequiredDocuments(legalRecords) ||
+            legalRecords.Any(x =>
+                x.ActionType != "membership_renewal" ||
+                x.FinalPrice != order.FinalAmount))
             return Results.Conflict(new
             {
                 message = "Üyelik yenileme sözleşme kayıtları eksik."

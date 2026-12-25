@@ -395,7 +395,13 @@ public sealed class KobiAccountingHttpTests : IAsyncLifetime
         Login(customer);
         var created = await Post("/api/membership-orders", new CreateMembershipOrderRequest(
             PlanCode: "kobi", PromotionCode: null, RegistrationDraft: draft,
-            LegalAccepted: true, LegalVersion: "2.0", ExpectedAmount: amount), HttpStatusCode.Created);
+            LegalAccepted: true, LegalVersion: "3.0", ExpectedAmount: amount,
+            ExpectedPlanName: plan.Name,
+            ExpectedAnnualPrice: plan.AnnualPrice,
+            ExpectedServiceLimit: plan.ServiceLimit,
+            ExpectedWorkLimit: plan.WorkLimit,
+            ExpectedScopeConfirmed: true,
+                ExpectedEffectivePrice: amount), HttpStatusCode.Created);
         var id = created.GetProperty("orderId").GetGuid();
         // Bildirim kuyruğunu tetiklemeden yalnızca bu test siparişini bildirildi durumuna getir.
         var order = await db.MembershipOrders.SingleAsync(o => o.Id == id && o.UserId == customer.Id);

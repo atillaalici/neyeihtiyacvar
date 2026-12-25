@@ -491,6 +491,18 @@ public static class BusinessRegistrationEndpoints
             if (finalPrice != 0m)
                 return Results.BadRequest(new { message = "Bu işlem yalnızca son tutarı 0 TL olan promosyonlarda kullanılabilir.", finalPrice });
 
+            if (!request.ExpectedScopeConfirmed ||
+                request.ExpectedPlanName != plan.Name ||
+                request.ExpectedAnnualPrice != plan.AnnualPrice ||
+                request.ExpectedEffectivePrice != basePrice ||
+                request.ExpectedServiceLimit != plan.ServiceLimit ||
+                request.ExpectedWorkLimit != plan.WorkLimit)
+                return Results.Conflict(new
+                {
+                    message = "Paket bilgileri değişti veya doğrulanamadı. Güncel bilgileri yeniden onaylayınız.",
+                    code = "legal_scope_mismatch"
+                });
+
             // Yeni A-B-C secimlerinde eski kategori/hizmet alanlarini
             // sunucuda, secilen ilk B grubundan otomatik olustur.
             var legacyCategorySlug = request.CategorySlug?.Trim() ?? string.Empty;
@@ -685,39 +697,28 @@ public static class BusinessRegistrationEndpoints
             };
             dbContext.PromotionUsages.Add(usage);
 
-            var membershipAgreementAcceptance = new LegalAcceptance
-            {
-                UserId = userId,
-                DocumentCode = "ucretli-isletme-uyeligi",
-                DocumentVersion = MembershipLegalVersion.Current,
-                ActionType = "initial_membership",
-                PlanCode = plan.Code,
-                PlanName = plan.Name,
-                OriginalPrice = basePrice,
-                DiscountAmount = discountAmount,
-                FinalPrice = finalPrice,
-                PromotionCode = promo.Code,
-                AcceptedAtUtc = now
-            };
+            var legalAcceptanceIds = new List<Guid>();
 
-            var refundPolicyAcceptance = new LegalAcceptance
+            foreach (var documentCode in MembershipLegalVersion.CurrentDocuments)
             {
-                UserId = userId,
-                DocumentCode = "iptal-iade-politikasi",
-                DocumentVersion = MembershipLegalVersion.Current,
-                ActionType = "initial_membership",
-                PlanCode = plan.Code,
-                PlanName = plan.Name,
-                OriginalPrice = basePrice,
-                DiscountAmount = discountAmount,
-                FinalPrice = finalPrice,
-                PromotionCode = promo.Code,
-                AcceptedAtUtc = now
-            };
+                var acceptance = new LegalAcceptance
+                {
+                    UserId = userId,
+                    DocumentCode = documentCode,
+                    DocumentVersion = MembershipLegalVersion.Current,
+                    ActionType = "initial_membership",
+                    PlanCode = plan.Code,
+                    PlanName = plan.Name,
+                    OriginalPrice = basePrice,
+                    DiscountAmount = discountAmount,
+                    FinalPrice = finalPrice,
+                    PromotionCode = promo.Code,
+                    AcceptedAtUtc = now
+                };
 
-            dbContext.LegalAcceptances.AddRange(
-                membershipAgreementAcceptance,
-                refundPolicyAcceptance);
+                dbContext.LegalAcceptances.Add(acceptance);
+                legalAcceptanceIds.Add(acceptance.Id);
+            }
 
             user.Role = UserRole.Provider;
             user.UpdatedAtUtc = now;
@@ -766,11 +767,7 @@ public static class BusinessRegistrationEndpoints
             {
                 completed = true, applicationId = application.Id, providerId = provider.Id,
                 providerSlug = provider.Slug, membershipId = membership.Id, promotionUsageId = usage.Id,
-                legalAcceptanceIds = new[]
-                {
-                    membershipAgreementAcceptance.Id,
-                    refundPolicyAcceptance.Id
-                },
+                legalAcceptanceIds = legalAcceptanceIds.ToArray(),
                 planCode = plan.Code, originalPrice = basePrice, discountAmount, finalPrice,
                 applicationStatus = "pending", publicationStatus = "draft",
                 message = "İşletme kaydın tamamlandı. İşletmen yönetim panelinde hazır; yayınlanması yönetici onayından sonra gerçekleşecek."
@@ -1133,7 +1130,13 @@ public sealed record CompleteFreeBusinessRegistrationRequest(
     double? Longitude = null,
     Guid[]? CategoryServiceIds = null,
     Guid[]? CategoryLibraryWorkIds = null,
-    string? LegalVersion = null);
+    string? LegalVersion = null,
+    string? ExpectedPlanName = null,
+    decimal? ExpectedAnnualPrice = null,
+    int? ExpectedServiceLimit = null,
+    int? ExpectedWorkLimit = null,
+    bool ExpectedScopeConfirmed = false,
+    decimal? ExpectedEffectivePrice = null);
 
 public sealed record BusinessRegisterRequest(
     string BusinessName,
